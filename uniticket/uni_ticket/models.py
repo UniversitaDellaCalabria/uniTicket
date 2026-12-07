@@ -789,10 +789,14 @@ class Ticket(SavedFormContent):
         return self.created_by
 
     def get_owners(self):
-        """Returns the ticket owners (creator and, if present, compiler)."""
+        """
+        Returns the ticket owners (creator and, if present, compiler).
+
+        A compiler who is also the creator is listed once.
+        """
         if not self.created_by: return []
         owners = [self.created_by]
-        if self.compiled_by:
+        if self.compiled_by and self.compiled_by != self.created_by:
             owners.append(self.compiled_by)
         return owners
 
@@ -964,7 +968,7 @@ class Ticket(SavedFormContent):
         if not user:
             return False
         if is_public and send_mail:
-            # Send mail to ticket owner
+            # Send mail to ticket owners
             d = {
                 "hostname": settings.HOSTNAME,
                 "user": self.created_by,

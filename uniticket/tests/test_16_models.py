@@ -351,6 +351,10 @@ class Test_Ticket(ORMFixtureMixin, TestCase):
         self.assertIn(str(self.other_user), self.ticket.get_owners_html())
         self.assertEqual(self.ticket.get_owners(), [self.user, self.other_user])
 
+        # creator who is also the compiler is listed once
+        self.ticket.compiled_by = self.user
+        self.assertEqual(self.ticket.get_owners(), [self.user])
+
         self.ticket.created_by = None
         self.assertEqual(self.ticket.get_owners(), [])
 

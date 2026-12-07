@@ -68,10 +68,14 @@ class Test_AppIOUtils(BaseTicketEnvironment):
         # user without fiscal code
         self.ticket.created_by.taxpayer_id = ''
         self.ticket.created_by.save()
-        self.assertFalse(app_io_utils.send_message(self.ticket, 'subject', 'body'))
+        self.assertEqual(app_io_utils.send_message(self.ticket, 'subject', 'body'), [])
+        # compiler without fiscal code
+        self.ticket.compiled_by = self.user_2
+        self.assertEqual(app_io_utils.send_message(self.ticket, 'subject', 'body'), [])
         # anonymous ticket
         self.ticket.created_by = None
-        self.assertFalse(app_io_utils.send_message(self.ticket, 'subject', 'body'))
+        self.ticket.compiled_by = None
+        self.assertEqual(app_io_utils.send_message(self.ticket, 'subject', 'body'), [])
         mock_call.assert_not_called()
 
     def test_service_str(self):
@@ -119,7 +123,7 @@ class Test_AppIOUtils(BaseTicketEnvironment):
     def test_send_message_without_service(self):
         self.io_service.is_active = False
         self.io_service.save()
-        self.assertFalse(app_io_utils.send_message(self.ticket, 'subject', 'body'))
+        self.assertEqual(app_io_utils.send_message(self.ticket, 'subject', 'body'), [])
 
     @mock.patch('app_io.utils._callIOApi')
     def test_send_message_success(self, call):
@@ -129,7 +133,9 @@ class Test_AppIOUtils(BaseTicketEnvironment):
         ]
         result = app_io_utils.send_message(self.ticket, 'subject', 'body',
                                            log=self.log)
-        self.assertEqual(result, {'message_id': 'msg-1', 'error': None})
+        self.assertEqual(result, [{'recipient': 'created_by',
+                                   'message_id': 'msg-1',
+                                   'error': None}])
         message_data = call.call_args.kwargs['data']
         self.assertEqual(message_data['fiscal_code'], 'RSSMRA80A01H501U')
         self.assertEqual(message_data['content'],
@@ -143,7 +149,9 @@ class Test_AppIOUtils(BaseTicketEnvironment):
             {'status': 400, 'data': {'detail': 'Bad request'}},
         ]
         result = app_io_utils.send_message(self.ticket, 'subject', 'body')
-        self.assertEqual(result, {'message_id': None, 'error': 'Bad request'})
+        self.assertEqual(result, [{'recipient': 'created_by',
+                                   'message_id': None,
+                                   'error': 'Bad request'}])
         self.assertFalse(IOLog.objects.exists())
 
     @mock.patch('app_io.utils._callIOApi')
@@ -154,18 +162,132 @@ class Test_AppIOUtils(BaseTicketEnvironment):
         ]
         # error_detail falls back to the (int) status code
         result = app_io_utils.send_message(self.ticket, 'subject', 'body')
-        self.assertEqual(result, {'message_id': None, 'error': 500})
+        self.assertEqual(result, [{'recipient': 'created_by',
+                                   'message_id': None,
+                                   'error': 500}])
 
     @mock.patch('app_io.utils._callIOApi')
     def test_send_message_profile_error(self, call):
         call.return_value = {'status': 200, 'data': {'sender_allowed': False}}
         result = app_io_utils.send_message(self.ticket, 'subject', 'body',
                                            log=self.log)
-        self.assertEqual(result, {'message_id': None,
-                                  'error': 'Sender not allowed by user'})
+        self.assertEqual(result, [{'recipient': 'created_by',
+                                   'message_id': None,
+                                   'error': 'Sender not allowed by user'}])
         # only profile API has been called
         call.assert_called_once()
         self.assertEqual(IOLog.objects.get(log=self.log).response, result)
+
+    @mock.patch('app_io.utils._callIOApi')
+    def test_send_message_success_without_detail_id(self, call):
+        # 201 without a JSON body: no KeyError, message_id is None
+        call.side_effect = [
+            {'status': 200, 'data': {'sender_allowed': True}},
+            {'status': 201, 'data': {}},
+        ]
+        result = app_io_utils.send_message(self.ticket, 'subject', 'body')
+        self.assertEqual(result, [{'recipient': 'created_by',
+                                   'message_id': None,
+                                   'error': None}])
+
+    @mock.patch('app_io.utils._callIOApi')
+    def test_send_message_creator_and_compiler(self, call):
+        self.user_2.taxpayer_id = 'VRDLGU80A01H501X'
+        self.user_2.save()
+        self.ticket.compiled_by = self.user_2
+        call.side_effect = [
+            # creator: profile ok, message sent
+            {'status': 200, 'data': {'sender_allowed': True}},
+            {'status': 201, 'data': {'id': 'msg-1'}},
+            # compiler: sender not allowed
+            {'status': 200, 'data': {'sender_allowed': False}},
+        ]
+        result = app_io_utils.send_message(self.ticket, 'subject', 'body',
+                                           log=self.log)
+        self.assertEqual(result, [
+            {'recipient': 'created_by', 'message_id': 'msg-1', 'error': None},
+            {'recipient': 'compiled_by', 'message_id': None,
+             'error': 'Sender not allowed by user'},
+        ])
+        self.assertEqual(call.call_count, 3)
+        self.assertEqual(call.call_args_list[1].kwargs['data']['fiscal_code'],
+                         'RSSMRA80A01H501U')
+        self.assertEqual(call.call_args_list[2].kwargs['data']['fiscal_code'],
+                         'VRDLGU80A01H501X')
+        # a single IOLog with the results of both recipients
+        self.assertEqual(IOLog.objects.filter(log=self.log).count(), 1)
+        self.assertEqual(IOLog.objects.get(log=self.log).response, result)
+
+    @mock.patch('app_io.utils._callIOApi')
+    def test_send_message_only_compiler(self, call):
+        self.ticket.created_by.taxpayer_id = ''
+        self.ticket.created_by.save()
+        self.user_2.taxpayer_id = 'VRDLGU80A01H501X'
+        self.user_2.save()
+        self.ticket.compiled_by = self.user_2
+        call.side_effect = [
+            {'status': 200, 'data': {'sender_allowed': True}},
+            {'status': 201, 'data': {'id': 'msg-2'}},
+        ]
+        result = app_io_utils.send_message(self.ticket, 'subject', 'body')
+        self.assertEqual(result, [{'recipient': 'compiled_by',
+                                   'message_id': 'msg-2',
+                                   'error': None}])
+
+    @mock.patch('app_io.utils._callIOApi')
+    def test_send_message_same_creator_and_compiler(self, call):
+        # same fiscal code: notified once, as creator
+        self.ticket.compiled_by = self.ticket.created_by
+        call.side_effect = [
+            {'status': 200, 'data': {'sender_allowed': True}},
+            {'status': 201, 'data': {'id': 'msg-1'}},
+        ]
+        result = app_io_utils.send_message(self.ticket, 'subject', 'body')
+        self.assertEqual(result, [{'recipient': 'created_by',
+                                   'message_id': 'msg-1',
+                                   'error': None}])
+        self.assertEqual(call.call_count, 2)
+
+
+class Test_AppIOLog(BaseTicketEnvironment):
+
+    def setUp(self):
+        super().setUp()
+        self.log = Log.objects.create(
+            user_id=self.staff_1.pk,
+            content_type_id=ContentType.objects.get_for_model(Ticket).pk,
+            object_id=self.ticket.pk,
+            object_repr=str(self.ticket),
+            action_flag=CHANGE,
+            change_message='closed',
+        )
+
+    def test_responses_list(self):
+        io_log = IOLog.objects.create(log=self.log, response=[
+            {'recipient': 'created_by', 'message_id': 'msg-1', 'error': None},
+            {'recipient': 'compiled_by', 'message_id': None, 'error': 'err'},
+        ])
+        responses = io_log.responses
+        self.assertEqual(len(responses), 2)
+        self.assertEqual(responses[0]['recipient_label'], 'Richiedente')
+        self.assertEqual(responses[1]['recipient_label'], 'Compilatore')
+        self.assertEqual(responses[1]['error'], 'err')
+        # stored data is not modified
+        self.assertNotIn('recipient_label', io_log.response[0])
+
+    def test_responses_legacy_dict(self):
+        # entries saved before the change store a single dict
+        io_log = IOLog.objects.create(log=self.log,
+                                      response={'message_id': 'msg-1', 'error': None})
+        self.assertEqual(io_log.responses, [{'message_id': 'msg-1',
+                                             'error': None,
+                                             'recipient_label': ''}])
+
+    def test_responses_invalid(self):
+        io_log = IOLog.objects.create(log=self.log, response='invalid')
+        self.assertEqual(io_log.responses, [])
+        io_log.response = [{'message_id': 'msg-1'}, 'invalid']
+        self.assertEqual(len(io_log.responses), 1)
 
 
 class Test_AppIOViews(BaseTicketEnvironment):

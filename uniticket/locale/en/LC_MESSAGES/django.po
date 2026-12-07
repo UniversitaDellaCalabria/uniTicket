@@ -2279,12 +2279,12 @@ msgstr ""
 " here to go back to assigned requests</b></a>"
 
 #: uni_ticket/views/management.py:848 uni_ticket/views/management.py:1014
-msgid "Errore invio messaggio App IO: {}"
-msgstr "Error sending App IO message: {}"
+msgid "Errore invio messaggio App IO{}: {}"
+msgstr "Error sending App IO message{}: {}"
 
 #: uni_ticket/views/management.py:856 uni_ticket/views/management.py:1022
-msgid "Messaggio App IO inviato correttamente"
-msgstr "App IO message successfully sent"
+msgid "Messaggio App IO inviato correttamente{}"
+msgstr "App IO message successfully sent{}"
 
 #: uni_ticket/views/management.py:918
 msgid "La richiesta {} non è stata chiusa"
@@ -6135,3 +6135,11 @@ msgstr "Italian"
 #: uni_ticket_project/settingslocal.py:400
 msgid "Inglese"
 msgstr "English"
+
+#: app_io/models.py
+msgid "Richiedente"
+msgstr "Requester"
+
+#: app_io/models.py
+msgid "Compilatore"
+msgstr "Compiler"

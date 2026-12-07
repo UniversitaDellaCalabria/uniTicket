@@ -244,29 +244,49 @@ class Test_ManagementViews(BaseTicketEnvironment):
         self.structure_1.app_io_enabled = True
         self.structure_1.save()
         self.take_ticket(self.ticket)
-        mock_send.return_value = {'message_id': 'id'}
+        mock_send.return_value = [
+            {'recipient': 'created_by', 'message_id': 'id', 'error': None},
+            {'recipient': 'compiled_by', 'message_id': 'id2', 'error': None},
+        ]
 
         response = self.close_ticket(self.ticket)
-        self.assertIn("Messaggio App IO inviato correttamente",
+        # a message for each recipient, with its label
+        self.assertIn("Messaggio App IO inviato correttamente (Richiedente)",
+                      self._messages(response))
+        self.assertIn("Messaggio App IO inviato correttamente (Compilatore)",
                       self._messages(response))
 
         response = self.client.get(self.url('uni_ticket:reopen_ticket'),
                                    follow=True)
         self.ticket.refresh_from_db()
         self.assertFalse(self.ticket.is_closed)
-        self.assertIn("Messaggio App IO inviato correttamente",
+        self.assertIn("Messaggio App IO inviato correttamente (Richiedente)",
+                      self._messages(response))
+        self.assertIn("Messaggio App IO inviato correttamente (Compilatore)",
                       self._messages(response))
         self.assertEqual(mock_send.call_count, 2)
 
     @patch('uni_ticket.views.management.send_app_io_message',
-           return_value={'error': 'App IO failure'})
+           return_value=[{'recipient': 'created_by', 'error': 'App IO failure'}])
     def test_close_with_app_io_error(self, mock_send):
         self.structure_1.app_io_enabled = True
         self.structure_1.save()
         self.take_ticket(self.ticket)
         response = self.close_ticket(self.ticket)
-        self.assertTrue(any('App IO failure' in m
-                            for m in self._messages(response)))
+        self.assertIn("Errore invio messaggio App IO (Richiedente): App IO failure",
+                      self._messages(response))
+
+    @patch('uni_ticket.views.management.send_app_io_message', return_value=[])
+    def test_close_with_app_io_no_recipients(self, mock_send):
+        # no service or no fiscal code: no App IO messages
+        self.structure_1.app_io_enabled = True
+        self.structure_1.save()
+        self.take_ticket(self.ticket)
+        response = self.close_ticket(self.ticket)
+        self.ticket.refresh_from_db()
+        self.assertTrue(self.ticket.is_closed)
+        mock_send.assert_called_once()
+        self.assertFalse(any('App IO' in m for m in self._messages(response)))
 
     @patch('uni_ticket.views.management.send_app_io_message')
     def test_reopen_with_app_io_error(self, mock_send):
@@ -274,13 +294,18 @@ class Test_ManagementViews(BaseTicketEnvironment):
         self.close_ticket(self.ticket)
         self.structure_1.app_io_enabled = True
         self.structure_1.save()
-        mock_send.return_value = {'error': 'App IO failure'}
+        mock_send.return_value = [
+            {'recipient': 'created_by', 'message_id': 'id', 'error': None},
+            {'recipient': 'compiled_by', 'message_id': None, 'error': 'App IO failure'},
+        ]
         response = self.client.get(self.url('uni_ticket:reopen_ticket'),
                                    follow=True)
         self.ticket.refresh_from_db()
         self.assertFalse(self.ticket.is_closed)
-        self.assertTrue(any('App IO failure' in m
-                            for m in self._messages(response)))
+        messages = self._messages(response)
+        self.assertIn("Messaggio App IO inviato correttamente (Richiedente)", messages)
+        self.assertIn("Errore invio messaggio App IO (Compilatore): App IO failure",
+                      messages)
 
     def test_reopen_not_allowed(self):
         self.take_ticket(self.ticket)

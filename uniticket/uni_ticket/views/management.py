@@ -21,6 +21,7 @@ from app_io.settings import (
     APP_IO_REOPEN_TICKET_SUBJECT,
     APP_IO_REOPEN_TICKET_MESSAGE
 )
+from app_io.models import IOLog
 from app_io.utils import send_message as send_app_io_message
 
 from django_form_builder.utils import get_as_dict, get_labeled_errors
@@ -52,6 +53,32 @@ from uni_ticket.statistics import uniTicketStats
 
 
 logger = logging.getLogger(__name__)
+
+
+def _add_app_io_messages(request, io_responses):
+    """
+    Adds a success or error message for each App IO recipient,
+    with the recipient label (creator/compiler).
+    """
+    for io_response in io_responses:
+        label = IOLog.RECIPIENT_LABELS.get(io_response.get('recipient'), '')
+        recipient = f" ({label})" if label else ""
+        if io_response.get('error'):
+            messages.add_message(
+                request,
+                messages.ERROR,
+                _(
+                    "Errore invio messaggio App IO{}: {}"
+                ).format(recipient, io_response.get('error')),
+            )
+        else:
+            messages.add_message(
+                request,
+                messages.SUCCESS,
+                _(
+                    "Messaggio App IO inviato correttamente{}"
+                ).format(recipient)
+            )
 
 
 def _redirect_to_role_ticket_list(request, structure_slug, target):
@@ -825,30 +852,14 @@ def ticket_close(
                     ticket_url=ticket_url
                 )
 
-                io_response = send_app_io_message(
+                io_responses = send_app_io_message(
                     ticket=ticket,
                     log=log,
                     subject=io_subject,
                     body=io_body
                 )
 
-                if io_response:
-                    if io_response.get('error'):
-                        messages.add_message(
-                            request,
-                            messages.ERROR,
-                            _(
-                                "Errore invio messaggio App IO: {}"
-                            ).format(io_response.get('error')),
-                        )
-                    else:
-                        messages.add_message(
-                            request,
-                            messages.SUCCESS,
-                            _(
-                                "Messaggio App IO inviato correttamente"
-                            )
-                        )
+                _add_app_io_messages(request, io_responses)
             # End App IO message
 
             return redirect(
@@ -991,30 +1002,14 @@ def ticket_reopen(request, structure_slug, ticket_id):
             ticket_url=ticket_url
         )
 
-        io_response = send_app_io_message(
+        io_responses = send_app_io_message(
             ticket=ticket,
             log=log,
             subject=io_subject,
             body=io_body
         )
 
-        if io_response:
-            if io_response.get('error'):
-                messages.add_message(
-                    request,
-                    messages.ERROR,
-                    _(
-                        "Errore invio messaggio App IO: {}"
-                    ).format(io_response.get('error')),
-                )
-            else:
-                messages.add_message(
-                    request,
-                    messages.SUCCESS,
-                    _(
-                        "Messaggio App IO inviato correttamente"
-                    )
-                )
+        _add_app_io_messages(request, io_responses)
     # End App IO message
 
     return redirect(

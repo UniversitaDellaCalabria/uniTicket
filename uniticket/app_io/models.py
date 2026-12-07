@@ -54,3 +54,29 @@ class IOLog(models.Model):
     """App IO API response stored for a ticket log entry."""
     log = models.OneToOneField(Log, on_delete=models.CASCADE, related_name="app_io_message")
     response = models.JSONField()
+
+    RECIPIENT_LABELS = {
+        'created_by': _('Richiedente'),
+        'compiled_by': _('Compilatore'),
+    }
+
+    @property
+    def responses(self):
+        """
+        Returns the stored results as a list of dicts, each with a
+        "recipient_label" when the recipient is known.
+
+        Older entries store a single dict (sent to the creator only).
+        """
+        data = self.response
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list):
+            return []
+        results = []
+        for item in data:
+            if not isinstance(item, dict): continue
+            item = dict(item)
+            item['recipient_label'] = self.RECIPIENT_LABELS.get(item.get('recipient'), '')
+            results.append(item)
+        return results
