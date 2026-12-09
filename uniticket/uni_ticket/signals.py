@@ -20,12 +20,20 @@ from .utils import delete_directory, delete_file
 @receiver(pre_delete, sender=Task)
 @receiver(pre_delete, sender=Ticket)
 @receiver(pre_delete, sender=TicketCategory)
-@receiver(pre_delete, sender=TicketCategoryTask)
 def delete_attachments_folder(sender, instance, *args, **kwargs):
     """
     Deletes recursively a folder
     """
     delete_directory(instance.get_folder())
+
+
+@receiver(pre_delete, sender=TicketCategoryTask)
+def delete_category_task_attachment_folder(sender, instance, *args, **kwargs):
+    """
+    Deletes recursively the folder of the category task attachment
+    (the stored one, still valid after a category slug change)
+    """
+    delete_directory(instance.get_attachment_folder())
 
 
 @receiver(pre_delete, sender=TicketCategoryCondition)

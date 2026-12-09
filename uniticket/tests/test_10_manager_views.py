@@ -1,4 +1,5 @@
 import logging
+import os
 import shutil
 import tempfile
 
@@ -645,6 +646,51 @@ class Test_ManagerTaskViews(ManagerViewsMixin, BaseCategoryOfficeEnvironment):
         response = self.client.get(self.cat_url('category_task_download_attachment',
                                                 task_id=task.code))
         self.assertEqual(response.status_code, 404)
+
+    def _create_task_and_change_slug(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        task = TicketCategoryTask.objects.create(category=self.category_1_str_1,
+                                                 subject='Task',
+                                                 description='descr',
+                                                 code='task-code',
+                                                 created_by=self.staff_1)
+        task.attachment = SimpleUploadedFile('task.pdf', b'%PDF-1.4 content',
+                                             content_type='application/pdf')
+        task.save()
+        old_path = task.attachment.path
+        TicketCategory.objects.filter(pk=self.category_1_str_1.pk).update(
+            slug='new-category-slug')
+        self.category_1_str_1.refresh_from_db()
+        task.refresh_from_db()
+        # the file is still in the folder of the old slug
+        self.assertNotEqual(task.get_folder(), task.get_attachment_folder())
+        self.assertTrue(os.path.exists(old_path))
+        return task, old_path
+
+    def test_task_attachment_after_slug_change(self):
+        task, old_path = self._create_task_and_change_slug()
+
+        response = self.client.get(self.cat_url('category_task_download_attachment',
+                                                task_id=task.code))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b'%PDF-1.4 content')
+
+        response = self.client.get(self.cat_url('category_task_attachment_delete',
+                                                task_id=task.code),
+                                   follow=True)
+        self.assertMessage(response, 'eliminato')
+        self.assertFalse(os.path.exists(old_path))
+        self.assertFalse(os.path.exists(os.path.dirname(old_path)))
+
+    def test_task_delete_after_slug_change(self):
+        task, old_path = self._create_task_and_change_slug()
+        response = self.client.get(self.cat_url('manager_category_task_delete',
+                                                task_id=task.code),
+                                   follow=True)
+        self.assertMessage(response, 'eliminata correttamente')
+        self.assertFalse(TicketCategoryTask.objects.filter(pk=task.pk).exists())
+        self.assertFalse(os.path.exists(os.path.dirname(old_path)))
 
     def test_task_enable_disable_twice(self):
         task = TicketCategoryTask.objects.create(category=self.category_1_str_1,

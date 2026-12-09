@@ -711,6 +711,23 @@ class Test_OtherModels(ORMFixtureMixin, TestCase):
         self.assertEqual(str(task), "T - {}".format(self.category))
         self.assertIn("ct", task.get_folder())
 
+    def test_category_task_attachment_folder(self):
+        task = TicketCategoryTask.objects.create(
+            category=self.category, subject="T", code="ct", description="d"
+        )
+        # no attachment: current task folder
+        self.assertEqual(task.get_attachment_folder(), task.get_folder())
+        # stored folder (e.g. with an old category slug)
+        task.attachment.name = "structures/s/categories/old-slug/task/ct/f.pdf"
+        self.assertEqual(task.get_attachment_folder(),
+                         "structures/s/categories/old-slug/task/ct")
+        # stored folder that is not the task folder: never a parent folder
+        for name in ("f.pdf",
+                     "structures/s/categories/old-slug/f.pdf",
+                     "structures/s/categories/old-slug/task/other/f.pdf"):
+            task.attachment.name = name
+            self.assertEqual(task.get_attachment_folder(), task.get_folder())
+
     def test_compiled_ticket_clear(self):
         old = CompiledTicket.objects.create(content="{}")
         CompiledTicket.objects.filter(pk=old.pk).update(

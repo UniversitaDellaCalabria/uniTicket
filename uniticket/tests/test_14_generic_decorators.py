@@ -21,6 +21,7 @@ from uni_ticket.decorators import (has_access_to_ticket,
                                    ticket_is_taken_and_not_closed,
                                    ticket_is_taken_for_employee)
 from uni_ticket.models import (Task,
+                               TicketCategory,
                                TicketCategoryCondition,
                                TicketReply)
 from uni_ticket.views import generic
@@ -426,6 +427,17 @@ class Test_GenericViews(TempMediaRootMixin, BaseTicketEnvironment):
 
     def test_download_condition_attachment(self):
         condition = self._create_condition()
+        response = self.client.get(self._condition_url(condition))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b'condition_file')
+
+    def test_download_condition_attachment_after_slug_change(self):
+        condition = self._create_condition()
+        TicketCategory.objects.filter(pk=self.category_1_str_1.pk).update(
+            slug='new-category-slug')
+        self.category_1_str_1.refresh_from_db()
+        # the file is still in the folder of the old slug
+        self.assertNotIn('new-category-slug', condition.attachment.name)
         response = self.client.get(self._condition_url(condition))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.content, b'condition_file')

@@ -21,6 +21,7 @@ from uni_ticket.models import (CompiledTicket,
                                Task,
                                Ticket,
                                TicketAssignment,
+                               TicketCategory,
                                TicketCategoryCondition,
                                TicketCategoryInputList,
                                TicketCategoryTask,
@@ -364,6 +365,23 @@ class Test_UserNewTicket(UserViewsMixin, TempMediaRootMixin, BaseTicketEnvironme
                          '{}/default_task.pdf'.format(task.get_folder()))
         self.assertTrue(os.path.exists(task.attachment.path))
 
+    def _change_category_slug(self):
+        TicketCategory.objects.filter(pk=self.category_1_str_1.pk).update(
+            slug='new-category-slug')
+        self.category_1_str_1.refresh_from_db()
+
+    def test_create_ticket_with_default_tasks_after_slug_change(self):
+        category_task = self._create_category_task()
+        self._change_category_slug()
+        self._post_new_ticket(subject='With tasks')
+        ticket = Ticket.objects.get(subject='With tasks')
+        task = Task.objects.get(ticket=ticket, subject='Default task')
+        # the attachment is copied from the folder of the old slug
+        self.assertEqual(task.attachment.name,
+                         '{}/{}'.format(task.get_folder(),
+                                        os.path.basename(category_task.attachment.name)))
+        self.assertTrue(os.path.exists(task.attachment.path))
+
     def test_default_task_attachment_after_category_task_delete(self):
         category_task = self._create_category_task()
         self._post_new_ticket(subject='With tasks')
@@ -385,6 +403,12 @@ class Test_UserNewTicket(UserViewsMixin, TempMediaRootMixin, BaseTicketEnvironme
         # the category file reference is kept
         self.assertEqual(task.attachment.name,
                          category_task.attachment.name)
+        # and it is downloaded from the stored path, also after a slug change
+        self._change_category_slug()
+        response = self.client.get(reverse('uni_ticket:download_task_attachment',
+                                           kwargs={'ticket_id': ticket.code,
+                                                   'task_id': task.code}))
+        self.assertEqual(response.status_code, 200)
 
     @patch('uni_ticket.views.user.protocolla_ticket')
     def test_create_ticket_protocol_disabled(self, mock_protocol):

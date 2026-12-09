@@ -45,7 +45,7 @@ urlpatterns = [
         name="download_task_closing_attachment",
     ),
     path(
-        "<str:structure_slug>/<str:category_slug>/conditions/<int:condition_id>/download/attachment",
+        "<str:structure_slug>/<str:category_slug>/conditions/<int:condition_id>/download/attachment/",
         generic.download_condition_attachment,
         name="download_condition_attachment",
     ),

@@ -259,6 +259,16 @@ def download_file(path, nome_file):
     raise Http404
 
 
+def download_field_file(field_file):
+    """
+    Downloads the file of a FileField from the path stored in the
+    database, which stays valid when the folder computed by get_folder()
+    changes (e.g. after a category or structure slug change).
+    """
+    return download_file(os.path.dirname(field_file.path),
+                         os.path.basename(field_file.name))
+
+
 def format_slugged_name(field_name, capitalize=True):
     """
     Makes a string slugged

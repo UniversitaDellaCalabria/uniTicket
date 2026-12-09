@@ -143,12 +143,8 @@ def download_task_attachment(request, ticket_id, task_id, closing_attachment=Fal
     attachment = task.closing_attachment if closing_attachment else task.attachment
     # if task has attachment
     if attachment:
-        # get ticket task folder path
-        path_allegato = get_path(task.get_folder())
-        # get file
-        result = download_file(
-            path_allegato, os.path.basename(attachment.name))
-        return result
+        # stored path: the attachment may be the file of a category task
+        return download_field_file(attachment)
     raise Http404
 
 
@@ -541,13 +537,8 @@ def download_condition_attachment(request, structure_slug, category_slug, condit
         TicketCategoryCondition, category=category, pk=condition_id
     )
     if condition.attachment:
-        # get ticket folder path
-        path_allegato = get_path(condition.get_folder())
-        # get file
-        result = download_file(
-            path_allegato, os.path.basename(condition.attachment.name)
-        )
-        return result
+        # stored path: still valid after a category slug change
+        return download_field_file(condition.attachment)
     raise Http404
 
 

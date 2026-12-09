@@ -1939,6 +1939,22 @@ class TicketCategoryTask(AbstractTask):
         )
         return folder
 
+    def get_attachment_folder(self):
+        """
+        Returns the folder of the stored attachment, which is still valid
+        after a category or structure slug change, or the current task
+        folder if there is no attachment.
+
+        The stored folder is used only if it is the task folder (it ends
+        with the task code, as built by get_folder() at upload time), so
+        that a deletion never removes a parent folder.
+        """
+        if self.attachment:
+            folder = os.path.dirname(self.attachment.name)
+            if folder and os.path.basename(folder) == str(self.code):
+                return folder
+        return self.get_folder()
+
     def __str__(self):
         return "{} - {}".format(self.subject, self.category)
 

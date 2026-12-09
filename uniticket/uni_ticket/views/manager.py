@@ -22,6 +22,7 @@ from uni_ticket.settings import EMPLOYEE_ATTRIBUTE_NAME, PROTOCOL_ENABLED
 from uni_ticket.utils import (
     base_context,
     custom_message,
+    download_field_file,
     office_can_be_deleted,
     user_is_manager,
     uuid_code,
@@ -2992,11 +2993,8 @@ def category_task_download_attachment(
     task = get_object_or_404(TicketCategoryTask, code=task_id, category=category)
     # if task has attachment
     if task.attachment:
-        # get ticket folder path
-        path_allegato = get_path(task.get_folder())
-        # get file
-        result = download_file(path_allegato, os.path.basename(task.attachment.name))
-        return result
+        # stored path: still valid after a category slug change
+        return download_field_file(task.attachment)
     raise Http404
 
 
@@ -3095,7 +3093,7 @@ def category_task_attachment_delete(
     task = get_object_or_404(TicketCategoryTask, code=task_id, category=category)
 
     # Rimuove l'allegato dal disco
-    delete_directory(task.get_folder())
+    delete_directory(task.get_attachment_folder())
 
     task.attachment = None
     task.save(update_fields=["attachment"])
@@ -3247,7 +3245,7 @@ def category_task_delete(request, structure_slug, category_slug, task_id):
         )
     )
 
-    delete_directory(task.get_folder())
+    # attachment folder is removed by the pre_delete signal
     task.delete()
 
     return redirect(

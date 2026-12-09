@@ -106,7 +106,9 @@ def _assign_default_tasks_to_new_ticket(ticket, category, log_user):
 
         # copy category task attachments in ticket task folder
         if task.attachment:
-            source = "{}/{}".format(settings.MEDIA_ROOT, task.get_folder())
+            # stored folder: still valid after a category slug change
+            source = "{}/{}".format(settings.MEDIA_ROOT,
+                                    task.get_attachment_folder())
             destination = "{}/{}".format(settings.MEDIA_ROOT,
                                          ticket_task.get_folder())
             try:
