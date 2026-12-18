@@ -41,6 +41,15 @@
         <nav class="toolbar">
             <ul>
                 <li>
+                    <a href="{% url 'uni_ticket:user_draft_ticket' %}">
+                        {% if bozze > 0 %}
+                        <div class="badge-wrapper"><span class="toolbar-badge bg-primary">{{ bozze }}</span></div>
+                        {% endif %}
+                        <svg class="icon"><use xlink:href="{% static 'svg/sprites.svg' %}#it-file"></use></svg>
+                        <span class="toolbar-label">{% trans 'Bozze' %}</span></span>
+                    </a>
+                </li>
+                <li>
                     <a href="{% url 'uni_ticket:user_unassigned_ticket' %}">
                         {% if ticket_non_gestiti > 0 %}
                         <div class="badge-wrapper"><span class="toolbar-badge bg-primary">{{ ticket_non_gestiti }}</span></div>
