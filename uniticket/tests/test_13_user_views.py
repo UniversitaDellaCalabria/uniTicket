@@ -927,6 +927,16 @@ class Test_UserSubmitDraft(UserViewsMixin, TempMediaRootMixin, BaseTicketEnviron
         self.draft.refresh_from_db()
         self.assertEqual(self.draft.created_by, self.staff_1)
 
+    def test_share_draft_with_self(self):
+        # the owner cannot share the draft with himself (it would make it
+        # closable and not deletable anymore)
+        response = self._submit({TICKET_SHARE_DRAFT_BUTTON_NAME: 'ok',
+                                 'sharing_user': self.staff_1.pk})
+        self._assert_custom_message(response, 403)
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.created_by, self.staff_1)
+        self.assertIsNone(self.draft.compiled_by)
+
     def test_share_draft(self):
         response = self._submit({TICKET_SHARE_DRAFT_BUTTON_NAME: 'ok',
                                  'sharing_user': self.user_1.pk})

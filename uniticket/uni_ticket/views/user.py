@@ -2334,6 +2334,14 @@ def ticket_submit_draft(request, ticket_id):
 
         sharing_user = get_object_or_404(get_user_model(), pk=sharing_user_pk)
 
+        # deny sharing the draft with its own owner
+        if sharing_user == request.user:
+            return custom_message(
+                request,
+                _("Non è possibile condividere una bozza con sé stessi"),
+                status=403,
+            )
+
         if not category.user_can_open_tickets(sharing_user):
             return custom_message(
                 request,
