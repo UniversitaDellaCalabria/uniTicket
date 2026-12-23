@@ -513,3 +513,7 @@ STATS_MAX_DAYS = 30
 # Default Bootstrap Italia template: 'bootstrap-italia-base.html'
 # Example: Unical template: 'base-setup.html'
 # DEFAULT_BASE_TEMPLATE = 'base-setup.html'
+
+# emails template
+# EMAIL_PRIMARY_COLOR = "#b71918"
+# EMAIL_LOGO_URL = "logo_url"
