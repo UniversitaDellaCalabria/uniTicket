@@ -1920,6 +1920,18 @@ def ticket_reopen(request, ticket_id):
             _("La richiesta è di tipo " "notifica e non può essere " "riaperta"),
         )
 
+    # protocolled tickets (e.g. closed by the asynchronous protocol
+    # workflow, without closed_by) can't be reopened by the user
+    if ticket.protocol_number or ticket.protocol_nrecord:
+        logger.info(
+            "[{}] {} tried to reopen registered ticket {} "
+            "".format(timezone.localtime(), request.user, ticket)
+        )
+        return custom_message(
+            request,
+            _("Impossibile riaprire una richiesta protocollata"),
+        )
+
     # Se il ticket non è stato aperto dall'utente
     if request.user != ticket.created_by:
         logger.info(

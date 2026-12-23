@@ -324,6 +324,11 @@ class Test_UniTicketTags(ORMFixtureMixin, TestCase):
         t.is_notification = True
         self.assertFalse(tags.ticket_can_be_reopened_from_user(t, self.user))
         t.is_notification = False
+        # protocolled ticket
+        for field in ('protocol_number', 'protocol_nrecord'):
+            setattr(t, field, '1')
+            self.assertFalse(tags.ticket_can_be_reopened_from_user(t, self.user))
+            setattr(t, field, '')
         # another open ticket of a category that doesn't allow multiple ones:
         # the button is shown anyway, the view explains the reason
         t.save(update_fields=["is_closed"])

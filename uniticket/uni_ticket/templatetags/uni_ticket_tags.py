@@ -327,7 +327,8 @@ def ticket_can_be_reopened_from_user(ticket, user):
     Returns True if the user can reopen the ticket.
 
     The user must be the creator, the ticket must be closed by the user
-    (not by an operator) and not be a notification.
+    (not by an operator) and not be a notification or registered
+    (protocol number or nrecord).
     If the category doesn't allow multiple open tickets and the user already
     has one, the button is still shown: the view explains why the ticket
     can't be reopened.
@@ -340,6 +341,8 @@ def ticket_can_be_reopened_from_user(ticket, user):
     if not ticket.is_closed: return False
     if ticket.closed_by: return False
     if ticket.is_notification: return False
+    if ticket.protocol_number: return False
+    if ticket.protocol_nrecord: return False
     return True
 
 @register.simple_tag

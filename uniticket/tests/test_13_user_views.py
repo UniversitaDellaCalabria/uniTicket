@@ -762,6 +762,22 @@ class Test_UserTicketViews(UserViewsMixin, TempMediaRootMixin, BaseTicketEnviron
         self.assertContains(self._detail(),
                             f'action="{self._ticket_url("user_reopen_ticket")}"')
 
+    def test_reopen_protocolled_ticket(self):
+        # e.g. closed by the asynchronous protocol workflow (no closed_by)
+        reopen_url = self._ticket_url("user_reopen_ticket")
+        for protocol_data in ({'protocol_nrecord': 'NR-1'},
+                              {'protocol_number': '123'}):
+            with self.subTest(**protocol_data):
+                self._close_by_owner()
+                self._protocol_ticket(**protocol_data)
+                self.assertNotContains(self._detail(), f'action="{reopen_url}"')
+                response = self.client.post(reopen_url)
+                self.assertContains(response,
+                                    'Impossibile riaprire una richiesta protocollata')
+                self.ticket.refresh_from_db()
+                self.assertTrue(self.ticket.is_closed)
+                self._protocol_ticket(protocol_number='', protocol_nrecord='')
+
     def test_reopen_button_compiler(self):
         # the compiler of a shared ticket can't reopen it
         self._close_by_owner()
