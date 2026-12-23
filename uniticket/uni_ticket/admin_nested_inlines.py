@@ -145,7 +145,7 @@ class TicketReplyNestedInline(nested_admin.NestedTabularInline):
     form = TicketReplyModelForm
     extra = 0
     raw_id_fields = (
-        "owner", "read_by"
+        "owner", "read_by", "structure"
     )
 
 # Ticket dependency from other Ticket

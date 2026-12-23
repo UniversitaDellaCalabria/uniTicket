@@ -29,6 +29,7 @@ class OrganizationalStructureAdmin(AbstractAdmin):
                     'description', 'app_io_enabled', 'is_active')
     list_filter = ('structure_type', 'app_io_enabled', 'is_active')
     list_editable = ('is_active', 'app_io_enabled')
+    raw_id_fields = ('structure_type',)
     inlines = [OrganizationalStructureLocationInline,
                OrganizationalStructureOfficeInline,
                UserManageOrganizationalStructureInline]
@@ -46,6 +47,7 @@ class OrganizationalStructureOfficeAdmin(AbstractAdmin):
                    'is_private')
 
     list_editable = ('is_active', 'is_private')
+    raw_id_fields = ('organizational_structure',)
 
     inlines = [OrganizationalStructureOfficeEmployeeInline,
                OrganizationalStructureOfficeLocationInline,]

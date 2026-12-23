@@ -44,7 +44,7 @@ class OrganizationalStructureOfficeEmployeeInline(admin.TabularInline):
     model = OrganizationalStructureOfficeEmployee
     form = OrganizationalStructureOfficeEmployeeModelForm
     extra = 0
-    autocomplete_fields = ('employee',)
+    raw_id_fields = ('employee',)
 
 
 class OrganizationalStructureOfficeLocationModelForm(forms.ModelForm):
@@ -78,4 +78,4 @@ class UserManageOrganizationalStructureInline(admin.TabularInline):
     model = UserManageOrganizationalStructure
     form = UserManageOrganizationalStructureModelForm
     extra = 0
-    autocomplete_fields = ('user',)
+    raw_id_fields = ('user',)
