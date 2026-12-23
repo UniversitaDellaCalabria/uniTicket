@@ -6143,3 +6143,11 @@ msgstr "Requester"
 #: app_io/models.py
 msgid "Compilatore"
 msgstr "Compiler"
+
+#: uni_ticket/emails.py
+msgid "Apri la richiesta"
+msgstr "Open the request"
+
+#: uni_ticket_bootstrap_italia_template/templates/email/notification.html
+msgid "Se il pulsante non funziona, copia questo indirizzo nel browser:"
+msgstr "If the button does not work, copy this address into your browser:"

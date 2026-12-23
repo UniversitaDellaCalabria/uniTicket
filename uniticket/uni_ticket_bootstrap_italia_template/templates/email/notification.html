@@ -1,0 +1,81 @@
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+{# Email clients need tables and inline styles: only enhancements go here #}
+<style>
+@media (max-width: 620px) {
+  .outer { padding: 0 !important; }
+  .card { border-radius: 0 !important; }
+  .cell { padding-left: 20px !important; padding-right: 20px !important; }
+}
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#eef2f6;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2f6">
+<tr>
+<td class="outer" align="center" style="padding:32px 12px;">
+<table role="presentation" class="card" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:8px;overflow:hidden;font-family:'Titillium Web',Helvetica,Arial,sans-serif;">
+<tr>
+<td class="cell" bgcolor="{{ primary_color }}" style="padding:22px 36px;background-color:{{ primary_color }};color:#ffffff;font-size:18px;line-height:24px;font-weight:bold;">
+{% if logo_url %}<img src="{{ logo_url }}" alt="{{ hostname }}" height="40" style="display:block;width:auto;height:auto;max-width:50%;max-height:40px;border:0;color:#ffffff;">{% else %}<span style="color:#ffffff;">{{ hostname }}</span>{% endif %}
+</td>
+</tr>
+<tr>
+<td class="cell" style="padding:32px 36px 0;">
+<h1 style="margin:0;color:#17324d;font-size:23px;line-height:31px;font-weight:bold;word-break:break-word;">{{ title }}</h1>
+</td>
+</tr>
+{% if header %}
+<tr>
+<td class="cell" style="padding:14px 36px 0;color:#5b6f82;font-size:14px;line-height:21px;">
+{% for lines in header %}<p style="margin:0 0 8px;">{% for line in lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>
+{% endfor %}
+</td>
+</tr>
+{% endif %}
+<tr>
+<td class="cell" style="padding:16px 36px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td style="padding:20px 0 4px;border-top:1px solid #d9e1e8;color:#1a1a1a;font-size:16px;line-height:25px;word-break:break-word;">
+{% for lines in body %}<p style="margin:0 0 16px;">{% for line in lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>
+{% endfor %}
+</td>
+</tr>
+</table>
+</td>
+</tr>
+{% if action_url %}
+<tr>
+<td class="cell" style="padding:0 36px 32px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td bgcolor="{{ primary_color }}" style="border-radius:4px;background-color:{{ primary_color }};">
+<a href="{{ action_url }}" style="display:inline-block;padding:13px 26px;color:#ffffff;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none;">{{ action_label }}</a>
+</td>
+</tr>
+</table>
+<p style="margin:18px 0 0;color:#5b6f82;font-size:13px;line-height:19px;">
+{% trans "Se il pulsante non funziona, copia questo indirizzo nel browser:" %}<br>
+<a href="{{ action_url }}" style="color:{{ primary_color }};word-break:break-all;">{{ action_url }}</a>
+</p>
+</td>
+</tr>
+{% endif %}
+{% if footer %}
+<tr>
+<td class="cell" bgcolor="#f5f7f9" style="padding:20px 36px 14px;background-color:#f5f7f9;border-top:1px solid #d9e1e8;color:#5b6f82;font-size:13px;line-height:20px;">
+{% for lines in footer %}<p style="margin:0 0 8px;">{% for line in lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>
+{% endfor %}
+</td>
+</tr>
+{% endif %}
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

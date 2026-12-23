@@ -33,6 +33,7 @@ from organizational_area.models import (
     UserManageOrganizationalStructure,
 )
 
+from uni_ticket.emails import render_email_html
 from uni_ticket.settings import (
     EMPLOYEE_ATTRIBUTE_LABEL,
     EMPLOYEE_ATTRIBUTE_NAME,
@@ -517,6 +518,26 @@ def user_offices_list(office_employee_queryset):
 # Custom email sender
 
 
+def _build_mail_bodies(subject, body, params):
+    """
+    Wraps the body with header and footer and formats it with params.
+
+    Returns:
+        A tuple with the plain text and the HTML version of the message.
+    """
+    header, body, footer = [
+        str(text).format(**params) for text in (MSG_HEADER, body, MSG_FOOTER)
+    ]
+    html = render_email_html(
+        subject=subject,
+        header=header,
+        body=body,
+        footer=footer,
+        action_url=params.get("url") or params.get("ticket_url"),
+    )
+    return f"{header}{body}{footer}", html
+
+
 def send_custom_mail(subject, recipients, body, params=None, force=False):
     """
     Sends an email to the recipients.
@@ -549,12 +570,11 @@ def send_custom_mail(subject, recipients, body, params=None, force=False):
         recipients_list.append(recipient.email)
 
     if recipients_list:
-        msg_body_list = [MSG_HEADER, body, MSG_FOOTER]
-        msg_body = "".join([i.__str__()
-                            for i in msg_body_list]).format(**params)
+        msg_body, html_body = _build_mail_bodies(subject, body, params)
         result = send_mail(
             subject=subject,
             message=msg_body,
+            html_message=html_body,
             from_email=settings.EMAIL_SENDER,
             recipient_list=recipients_list,
             fail_silently=True,
@@ -901,13 +921,13 @@ def send_ticket_mail_to_operators(
 
     if recipients:
         mail_params["user"] = OPERATOR_PREFIX
-        msg_body_list = [MSG_HEADER, message_template, MSG_FOOTER]
-        msg_body = "".join(
-            [i.__str__() for i in msg_body_list]
-        ).format(**mail_params)
+        msg_body, html_body = _build_mail_bodies(
+            m_subject, message_template, mail_params
+        )
         result = send_mail(
             subject=m_subject,
             message=msg_body,
+            html_message=html_body,
             from_email=settings.EMAIL_SENDER,
             recipient_list=list(recipients),
             fail_silently=True,

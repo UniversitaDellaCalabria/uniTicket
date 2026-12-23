@@ -8,8 +8,9 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.translation import gettext_lazy as _
 
+from uni_ticket.emails import render_email_html
 from uni_ticket.jwts import encrypt_to_jwe, decrypt_from_jwe
-from uni_ticket.settings import MSG_FOOTER, MSG_HEADER, MSG_HEADER_HTML, MSG_FOOTER_HTML
+from uni_ticket.settings import MSG_FOOTER, MSG_HEADER
 from uni_ticket.utils import base_context
 
 from . forms import UserDataForm
@@ -62,12 +63,19 @@ def changeData(request):
                 encrypted_data = encrypt_to_jwe(token)
                 url = f'{base_url}?token={encrypted_data}'
                 body=_("Conferma la tua email cliccando qui:\n\n<{}>").format(url)
-                msg_body = f'{MSG_HEADER.format(hostname=settings.HOSTNAME)}{body}{MSG_FOOTER}'
-                html_body=_('Conferma la tua email cliccando qui:<br><br><a href="{}">{}</a>').format(url, url)
-                html_msg_body = f'{MSG_HEADER_HTML.format(hostname=settings.HOSTNAME)}{html_body}{MSG_FOOTER_HTML}'
+                header = MSG_HEADER.format(hostname=settings.HOSTNAME)
+                subject = _("Conferma email")
+                html_msg_body = render_email_html(
+                    subject=subject,
+                    header=header,
+                    body=body,
+                    footer=MSG_FOOTER,
+                    action_url=url,
+                    action_label=subject,
+                )
                 send_mail(
-                    subject=_("Conferma email"),
-                    message=msg_body,
+                    subject=subject,
+                    message=f'{header}{body}{MSG_FOOTER}',
                     html_message=html_msg_body,
                     from_email=settings.EMAIL_SENDER,
                     recipient_list=[email],

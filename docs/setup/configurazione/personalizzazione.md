@@ -154,6 +154,17 @@ TICKET_SHARING_USER_ERROR_MESSAGE = getattr(
 Personalizzazione completa dei template per la comunicazione via email. È possibile modificare gli header e i footer istituzionali, nonché i messaggi di notifica per ogni evento del ciclo di vita della richiesta (creazione, aggiornamento, assegnazione a operatore, chiusura task).  
 Supporta l'inserimento dinamico di variabili come ticket_id, url e hostname.
 
+Ogni email viene inviata in testo semplice e in HTML. La versione HTML è generata automaticamente dagli stessi testi: la riga che contiene il link principale diventa un pulsante. Colore e logo si personalizzano nei settings del progetto:
+
+``` py
+# colore di intestazione, pulsanti e link
+EMAIL_PRIMARY_COLOR = "#0066cc"
+# URL assoluto e pubblico del logo (se assente viene mostrato l'hostname)
+EMAIL_LOGO_URL = "https://ticket.mia-org.it/static/images/logo.png"
+```
+
+Per modificare il layout è sufficiente sovrascrivere il template `email/notification.html`.
+
 ``` py
 # E-mail messages
 MSG_HEADER = getattr(

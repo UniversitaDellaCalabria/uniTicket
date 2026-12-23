@@ -260,33 +260,10 @@ Cordiali saluti.
     ),
 )
 
-MSG_HEADER_HTML = getattr(
-    settings,
-    "MSG_HEADER_HTML",
-    _(
-        """Gentile utente,<br>
-questo messaggio è stato inviato da {hostname}.<br>
-Per favore non rispondere a questa email.
-<br><br>
--------------------
-<br><br>
-"""
-    ),
-)
-
-MSG_FOOTER_HTML = getattr(
-    settings,
-    "MSG_FOOTER_HTML",
-    _(
-        """
-<br><br>
--------------------
-<br><br>
-Per problemi tecnici contatta il nostro staff.<br>
-Cordiali saluti.
-"""
-    ),
-)
+# HTML emails: header/buttons/links color and optional logo
+# (absolute and public URL). Without logo the hostname is shown.
+EMAIL_PRIMARY_COLOR = getattr(settings, "EMAIL_PRIMARY_COLOR", "#0066cc")
+EMAIL_LOGO_URL = getattr(settings, "EMAIL_LOGO_URL", "")
 
 UNAVAILABLE_TICKET_CATEGORY = getattr(
     settings,
