@@ -646,9 +646,14 @@ class Test_UserTicketViews(UserViewsMixin, TempMediaRootMixin, BaseTicketEnviron
 
     def test_delete_draft(self):
         draft = self._create_draft()
+        mail.outbox.clear()
         response = self.client.post(self._ticket_url('ticket_delete', draft))
         self.assertRedirects(response, reverse('uni_ticket:user_unassigned_ticket'))
         self.assertFalse(Ticket.objects.filter(pk=draft.pk).exists())
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [draft.created_by.email])
+        self.assertIn(str(draft), mail.outbox[0].subject)
+        self.assertIn('eliminata', mail.outbox[0].body)
 
     # detail
     def test_ticket_detail_print(self):

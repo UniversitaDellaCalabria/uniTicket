@@ -1353,22 +1353,22 @@ def ticket_delete(request, ticket_id):
 
         ticket_assignment.delete()
 
-        # Send mail to ticket owner
-        mail_params = {
-            "hostname": settings.HOSTNAME,
-            "user": request.user,
-            "status": _("eliminato"),
-            "ticket": ticket,
-        }
-        m_subject = _("{} - richiesta {} eliminata").format(settings.HOSTNAME, ticket)
+    # Send mail to ticket owner
+    mail_params = {
+        "hostname": settings.HOSTNAME,
+        "user": request.user,
+        "status": _("eliminato"),
+        "ticket": ticket,
+    }
+    m_subject = _("{} - richiesta {} eliminata").format(settings.HOSTNAME, ticket)
 
-        send_custom_mail(
-            subject=m_subject,
-            recipients=ticket.get_owners(),
-            body=TICKET_DELETED,
-            params=mail_params,
-        )
-        # END Send mail to ticket owner
+    send_custom_mail(
+        subject=m_subject,
+        recipients=ticket.get_owners(),
+        body=TICKET_DELETED,
+        params=mail_params,
+    )
+    # END Send mail to ticket owner
 
     # log action
     logger.info(
