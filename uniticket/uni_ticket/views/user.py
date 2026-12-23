@@ -1491,7 +1491,10 @@ class TicketDetail(View):
 
         # other data for submission in ticket detail page
         if ticket.draft:
-            allowed_users = category.get_users_allowed_to_open_tickets()
+            # users the draft can be shared with (not the owner himself)
+            allowed_users = category.get_users_allowed_to_open_tickets().exclude(
+                pk=request.user.pk
+            )
             self.data["allowed_users"] = allowed_users
             self.data["category"] = category
             self.data["user_can_open_tickets"] = category.user_can_open_tickets(request.user)
@@ -1720,8 +1723,9 @@ class TicketClose(View):
         """
         Checks that the user can close the loaded ticket.
 
-        Closed tickets, drafts not owned by the user and tickets compiled only by
-        the user are rejected. The reason is stored in self.error_message
+        Closed tickets, drafts not owned by the user, tickets compiled only by
+        the user and protocolled tickets (protocol number or nrecord) are
+        rejected. The reason is stored in self.error_message
         (used by the REST API).
 
         Args:
@@ -1732,31 +1736,7 @@ class TicketClose(View):
             be closed.
         """
         self.error_message = None
-        if self.ticket.is_closed:
-            # log action
-            logger.info(
-                "[{}] user {} tried to close "
-                " the already closed ticket {}".format(
-                    timezone.localtime(), request.user, self.ticket
-                )
-            )
-            self.error_message = _("La richiesta è già chiusa!")
-            return custom_message(request, self.error_message)
 
-        if self.ticket.draft:
-            if not self.ticket.compiled_by or self.ticket.created_by != request.user:
-                # log action
-                logger.info(
-                    "[{}] user {} tried to close "
-                    " draft ticket {} with no ownership".format(
-                        timezone.localtime(), 
-                        request.user, 
-                        self.ticket
-                    )
-                )
-                self.error_message = _("Non hai i permessi per chiudere la bozza")
-                return custom_message(request, self.error_message)
-            
         # deny action if user is not the owner but has compiled only
         if not request.user == self.ticket.created_by:
             self.error_message = TICKET_SHARING_USER_ERROR_MESSAGE.format(
@@ -1769,6 +1749,46 @@ class TicketClose(View):
             return redirect(
                 "uni_ticket:ticket_detail", ticket_id=self.ticket.code
             )
+        
+        if self.ticket.is_closed:
+            # log action
+            logger.info(
+                "[{}] user {} tried to close "
+                " the already closed ticket {}".format(
+                    timezone.localtime(), request.user, self.ticket
+                )
+            )
+            self.error_message = _("La richiesta è già chiusa!")
+            return custom_message(request, self.error_message)
+
+        if self.ticket.draft:
+            if not self.ticket.compiled_by:
+                # log action
+                logger.info(
+                    "[{}] user {} tried to close "
+                    " draft ticket {} with no ownership".format(
+                        timezone.localtime(), 
+                        request.user, 
+                        self.ticket
+                    )
+                )
+                self.error_message = _("Non hai i permessi per chiudere la bozza")
+                return custom_message(request, self.error_message)
+
+
+        if self.ticket.protocol_nrecord or self.ticket.protocol_number:
+            # log action
+            logger.info(
+                "[{}] user {} tried to close "
+                " registered ticket {}".format(
+                    timezone.localtime(), 
+                    request.user, 
+                    self.ticket
+                )
+            )
+            self.error_message = _("Non è possibile chiudere un ticket protocollato")
+            return custom_message(request, self.error_message)
+        
         return None
 
     def dispatch(self, request, ticket_id:str, *args, **kwargs) -> Union[HttpResponse, HttpResponseRedirect]:

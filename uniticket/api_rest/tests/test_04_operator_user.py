@@ -368,6 +368,21 @@ class uniTicketAPIUserTest(TestCase):
         self.assertEqual(ticket.closed_date, closed_date)
         self.assertNotEqual(res.status_code, status.HTTP_200_OK)
 
+    def test_close_protocolled_ticket(self):
+        for protocol_data in ({'protocol_number': '123'},
+                              {'protocol_nrecord': '456'}):
+            with self.subTest(**protocol_data):
+                code = self._create_ticket()
+                Ticket.objects.filter(code=code).update(**protocol_data)
+                url = reverse("api_rest:api-ticket-close",
+                              kwargs={'ticket_id': code})
+                res = self.client.get(url, **self.at.as_http_header)
+                self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+                res = self.client.post(url, {'note': 'closing reason'},
+                                       **self.at.as_http_header)
+                self.assertEqual(res.status_code, status.HTTP_403_FORBIDDEN)
+                self.assertFalse(Ticket.objects.get(code=code).is_closed)
+
     def _shared_ticket(self, draft=False):
         # ticket created by another user and compiled by self.user
         code = self._create_ticket()

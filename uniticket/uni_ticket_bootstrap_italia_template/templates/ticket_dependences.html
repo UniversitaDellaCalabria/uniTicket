@@ -20,11 +20,13 @@
             <br>
             {{ dependence.note }}
             {% endif %}
+            {% if dependence.main_ticket.created_by == request.user or dependence.main_ticket.compiled_by == request.user %}
             <a role="button"
                class="mx-1 btn btn-outline-secondary btn-xs float-end"
                href="{% url 'uni_ticket:ticket_detail' ticket_id=dependence.main_ticket.code %}">
                 {% trans "Vai alla richiesta" %}
             </a>
+            {% endif %}
         </li>
         {% endfor %}
     </ul>

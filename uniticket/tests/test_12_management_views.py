@@ -219,8 +219,9 @@ class Test_ManagementViews(BaseTicketEnvironment):
                      main_ticket_id=other_ticket.code),
             follow=True
         )
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(Ticket2Ticket.objects.filter(pk=t2t.pk).exists())
+        # the dependence belongs to the managed ticket: it can be removed
+        self.assertIn('Dipendenza rimossa correttamente', self._messages(response))
+        self.assertFalse(Ticket2Ticket.objects.filter(pk=t2t.pk).exists())
 
     # close / reopen
 
@@ -453,6 +454,164 @@ class Test_ManagementViews(BaseTicketEnvironment):
         self.assertEqual(response.status_code, 200)
         task.refresh_from_db()
         self.assertNotEqual(task.priority, 2)
+
+    def test_readonly_competence_hides_actions(self):
+        task = self.create_task(self.ticket)
+        self.transfer_competence_readonly()
+
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        self.assertEqual(response.status_code, 200)
+        for name in ('add_ticket_task_url', 'add_ticket_competence_url',
+                     'leave_ticket_competence', 'add_ticket_dependence_url',
+                     'close_ticket'):
+            self.assertNotContains(response,
+                                   f'href="{self.url("uni_ticket:" + name)}"')
+        self.assertNotContains(response, 'Modifica la priorità')
+        self.assertNotContains(
+            response,
+            f'href="{self.url("uni_ticket:close_task", task_id=task.code)}"'
+        )
+
+        # task detail: no edit/remove/close buttons, no priority form
+        response = self.client.get(self.url('uni_ticket:manager_task_detail',
+                                            task_id=task.code))
+        self.assertEqual(response.status_code, 200)
+        for name in ('edit_task', 'task_remove', 'close_task'):
+            self.assertNotContains(
+                response,
+                f'href="{self.url("uni_ticket:" + name, task_id=task.code)}"'
+            )
+        self.assertNotContains(response, 'Modifica la priorità')
+
+        # notes and messages: no forms
+        response = self.client.get(self.url('uni_ticket:manager_ticket_notes'))
+        self.assertNotContains(response, 'Crea nuova')
+        response = self.client.get(self.url('uni_ticket:manager_ticket_message'))
+        self.assertNotContains(response, '<form method="post"')
+
+    def test_taken_ticket_shows_actions(self):
+        task = self.create_task(self.ticket)
+        self.take_ticket(self.ticket)
+
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        for name in ('add_ticket_task_url', 'add_ticket_competence_url',
+                     'add_ticket_dependence_url'):
+            self.assertContains(response,
+                                f'href="{self.url("uni_ticket:" + name)}"')
+        self.assertContains(response, 'Modifica la priorità')
+        self.assertContains(
+            response,
+            f'href="{self.url("uni_ticket:close_task", task_id=task.code)}"'
+        )
+        # the only office managing the ticket can't leave it
+        self.assertEqual(response.context['managing_offices'], 1)
+        self.assertNotContains(
+            response, f'href="{self.url("uni_ticket:leave_ticket_competence")}"'
+        )
+
+        response = self.client.get(self.url('uni_ticket:manager_task_detail',
+                                            task_id=task.code))
+        self.assertContains(
+            response,
+            f'href="{self.url("uni_ticket:edit_task", task_id=task.code)}"'
+        )
+        self.assertContains(response, 'Modifica la priorità')
+
+        response = self.client.get(self.url('uni_ticket:manager_ticket_notes'))
+        self.assertContains(response, 'Crea nuova')
+        response = self.client.get(self.url('uni_ticket:manager_ticket_message'))
+        self.assertContains(response, '<form method="post"')
+
+    def test_leave_competence_button_with_more_offices(self):
+        self.take_ticket(self.ticket)
+        TicketAssignment.objects.create(ticket=self.ticket,
+                                        office=self.structure_1.get_default_office(),
+                                        assigned_by=self.staff_1)
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        self.assertEqual(response.context['managing_offices'], 2)
+        self.assertContains(
+            response, f'href="{self.url("uni_ticket:leave_ticket_competence")}"'
+        )
+
+    def test_untaken_ticket_hides_actions(self):
+        task = self.create_task(self.ticket)
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(
+            response, f'href="{self.url("uni_ticket:add_ticket_task_url")}"'
+        )
+        self.assertNotContains(
+            response, f'href="{self.url("uni_ticket:add_ticket_dependence_url")}"'
+        )
+        self.assertNotContains(
+            response,
+            f'href="{self.url("uni_ticket:close_task", task_id=task.code)}"'
+        )
+
+    def test_closed_ticket_hides_task_actions(self):
+        # a closed task can't be reopened if the ticket is closed
+        task = self.create_task(self.ticket, is_closed=True)
+        self.take_ticket(self.ticket)
+        reopen_task_url = self.url('uni_ticket:reopen_task', task_id=task.code)
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        self.assertContains(response, f'href="{reopen_task_url}"')
+        self.close_ticket(self.ticket)
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        self.assertNotContains(response, f'href="{reopen_task_url}"')
+        self.assertNotContains(
+            response, f'href="{self.url("uni_ticket:add_ticket_task_url")}"'
+        )
+
+    def test_reopen_button(self):
+        self.take_ticket(self.ticket)
+        self.close_ticket(self.ticket)
+        reopen_url = self.url('uni_ticket:reopen_ticket')
+        # closed by an operator
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        self.assertContains(response, f'href="{reopen_url}"')
+        # closed by the user
+        Ticket.objects.filter(pk=self.ticket.pk).update(closed_by=None)
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        self.assertNotContains(response, f'href="{reopen_url}"')
+
+    def test_dependence_remove_button(self):
+        self.take_ticket(self.ticket)
+        other_ticket = self.create_ticket(subject='Ticket Structure 2',
+                                          attachment=None,
+                                          structure_slug=self.structure_2.slug,
+                                          category=self.category_1_str_2)
+        Ticket2Ticket.objects.create(subordinate_ticket=self.ticket,
+                                     main_ticket=other_ticket)
+        Ticket2Ticket.objects.create(subordinate_ticket=self.ticket,
+                                     main_ticket=self.ticket_2)
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        remove_url = lambda main: self.url('uni_ticket:remove_ticket_dependence',
+                                           main_ticket_id=main.code)
+        # main ticket assigned to the structure or not: it can be removed
+        self.assertContains(response, f'href="{remove_url(other_ticket)}"')
+        self.assertContains(response, f'href="{remove_url(self.ticket_2)}"')
+        # closed ticket: no remove button
+        self.ticket.close(user=self.staff_1, motivazione='Closed')
+        response = self.client.get(self.url('uni_ticket:manager_manage_ticket'))
+        self.assertNotContains(response, f'href="{remove_url(self.ticket_2)}"')
+
+    def test_task_attachment_delete_button(self):
+        self.take_ticket(self.ticket)
+        task = self.create_task(
+            self.ticket, attachment=SimpleUploadedFile('a.pdf', b'content')
+        )
+        delete_url = self.url('uni_ticket:manage_elimina_allegato_task',
+                              task_id=task.code)
+        edit_url = self.url('uni_ticket:manager_edit_task', task_id=task.code)
+        # task creator
+        self.assertContains(self.client.get(edit_url), f'href="{delete_url}"')
+        # another operator
+        self.structure_1_default_office_operator_login()
+        response = self.client.get(
+            self.url('uni_ticket:operator_edit_task', task_id=task.code)
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, f'href="{delete_url}"')
 
     # messages
 

@@ -105,6 +105,25 @@ class Test_RolesUtils(ORMFixtureMixin, TestCase):
         empty_office = self.make_office("Empty", self.structure)
         self.assertTrue(utils.office_can_be_deleted(empty_office))
 
+    def test_office_can_be_disabled(self):
+        self.assertFalse(utils.office_can_be_disabled(None))
+        self.assertFalse(utils.office_can_be_disabled(self.default_office))
+        # the office is the only one following its ticket
+        self.assertFalse(utils.office_can_be_disabled(self.office))
+        empty_office = self.make_office("Empty", self.structure)
+        self.assertTrue(utils.office_can_be_disabled(empty_office))
+        # a read-only office doesn't manage the ticket
+        other_office = self.make_office("Other", self.structure)
+        other = TicketAssignment.objects.create(
+            ticket=self.ticket, office=other_office, assigned_by=self.user,
+            readonly=True
+        )
+        self.assertFalse(utils.office_can_be_disabled(self.office))
+        # another active office follows the ticket
+        other.readonly = False
+        other.save()
+        self.assertTrue(utils.office_can_be_disabled(self.office))
+
     def test_user_offices_list(self):
         self.assertEqual(utils.user_offices_list([]), [])
         office_employee = OrganizationalStructureOfficeEmployee.objects.filter(

@@ -281,16 +281,17 @@ def ticket_can_be_deleted(ticket, ticket_taken, ticket_assignments, user):
     return True
 
 @register.simple_tag
-def ticket_can_be_edited(ticket, ticket_taken, user):
+def ticket_can_be_edited(ticket, ticket_taken, ticket_assignments, user):
     """
     Returns True if the user can edit the ticket.
 
     The user must be the creator, and the ticket must not be protocolled,
-    closed or taken.
+    closed, taken or assigned to more than one office.
 
     Args:
         ticket: The ticket.
         ticket_taken: True if the ticket has been taken.
+        ticket_assignments: The ticket assignments queryset.
         user: The current user.
     """
     if ticket.created_by != user: return False
@@ -298,6 +299,47 @@ def ticket_can_be_edited(ticket, ticket_taken, user):
     if ticket.protocol_nrecord: return False
     if ticket.is_closed: return False
     if ticket_taken: return False
+    if ticket_assignments.count() > 1: return False
+    return True
+
+@register.simple_tag
+def ticket_can_be_managed(ticket, structure, can_manage):
+    """
+    Returns True if the current employee can manage the ticket.
+
+    Same checks of the ticket_is_taken_for_employee decorator: the user
+    competence must not be read-only and the ticket must have been taken in
+    the structure (excluding read-only assignments).
+
+    Args:
+        ticket: The ticket.
+        structure: The current structure.
+        can_manage: The privileges dict set by has_ticket_admin_privileges
+            (request.can_manage).
+    """
+    if not can_manage: return False
+    if can_manage.get("readonly"): return False
+    return ticket.has_been_taken(structure=structure, exclude_readonly=True)
+
+@register.simple_tag
+def ticket_can_be_reopened_from_user(ticket, user):
+    """
+    Returns True if the user can reopen the ticket.
+
+    The user must be the creator, the ticket must be closed by the user
+    (not by an operator) and not be a notification.
+    If the category doesn't allow multiple open tickets and the user already
+    has one, the button is still shown: the view explains why the ticket
+    can't be reopened.
+
+    Args:
+        ticket: The ticket.
+        user: The current user.
+    """
+    if ticket.created_by != user: return False
+    if not ticket.is_closed: return False
+    if ticket.closed_by: return False
+    if ticket.is_notification: return False
     return True
 
 @register.simple_tag
@@ -305,12 +347,13 @@ def ticket_can_be_closed_from_user(ticket, user):
     """
     Returns True if the user can close the ticket.
 
-    The user must be the creator, the ticket must not be closed and, if it is a
-    draft, it must have been compiled by another user.
+    The user must be the creator, the ticket must not be closed or protocolled
+    (protocol number or nrecord) and, if it is a draft, it must have been
+    compiled by another user.
     """
     if ticket.created_by != user: return False
-    if ticket.draft:
-        if not ticket.compiled_by: return False
-        if ticket.created_by != user: return False
+    if ticket.draft and not ticket.compiled_by: return False
     if ticket.is_closed: return False
+    if ticket.protocol_number: return False
+    if ticket.protocol_nrecord: return False
     return True

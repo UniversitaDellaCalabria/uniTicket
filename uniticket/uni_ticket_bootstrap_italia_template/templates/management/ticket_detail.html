@@ -35,7 +35,7 @@
 {% uni_ticket_settings_value name="MANAGER_PREFIX" as manager_label %}
 {% uni_ticket_settings_value name="OPERATOR_PREFIX" as operator_label %}
 
-{% if untaken_user_offices and not ticket.is_closed %}
+{% if untaken_user_offices and not ticket.is_closed and not request.can_manage.readonly %}
 
 {% include "ticket_protocol_required_alert.html" with ticket=ticket %}
 
@@ -189,6 +189,7 @@
 {% endif %}
 
 {% ticket_has_been_taken ticket=ticket structure=structure as ticket_taken %}
+{% ticket_can_be_managed ticket=ticket structure=structure can_manage=request.can_manage as can_act %}
 <div{% if ticket_taken %} class="pb-md-4"{% endif %}>
     <a role="button"
        class="btn btn-outline-secondary"
@@ -233,7 +234,7 @@
         {% endif %}
         {% trans "Messaggi" %}
     </a>
-    {% if ticket.is_closed and not ticket.is_notification %}
+    {% if ticket.is_closed and not ticket.is_notification and ticket.closed_by and can_act and managing_offices %}
     <button type="button"
         class="btn btn-outline-warning"
         data-bs-toggle="modal"
@@ -273,7 +274,7 @@
             </div>
         </div>
     </div>
-    {% elif ticket.is_open %}
+    {% elif ticket.is_open and can_act %}
     <a role="button"
        href="{% url 'uni_ticket:add_ticket_task_url' structure_slug=structure.slug ticket_id=ticket.code %}"
        class="btn btn-outline-secondary">
@@ -288,13 +289,15 @@
             <use xlink:href="{% static 'svg/sprites.svg' %}#it-share"></use>
         </svg> {% trans "Trasferisci competenza" %}
     </a>
-        <a role="button"
+    {% if managing_offices > 1 %}
+    <a role="button"
        href="{% url 'uni_ticket:leave_ticket_competence' structure_slug=structure.slug ticket_id=ticket.code %}"
        class="btn btn-outline-secondary">
         <svg class="icon icon-xs">
             <use xlink:href="{% static 'svg/sprites.svg' %}#it-ban"></use>
         </svg> {% trans "Abbandona competenza" %}
     </a>
+    {% endif %}
     <a role="button"
        href="{% url 'uni_ticket:add_ticket_dependence_url' structure_slug=structure.slug ticket_id=ticket.code %}"
        class="btn btn-outline-secondary">
@@ -323,8 +326,8 @@
     {% endblock ticket_options %}
 
     {% block ticket_management_buttons %}
-        {% ticket_has_been_taken ticket=ticket structure=structure exclude_readonly=True as ticket_taken %}
-        {% if not ticket.is_closed and ticket_taken %}
+        {% ticket_can_be_managed ticket=ticket structure=structure can_manage=request.can_manage as can_act %}
+        {% if not ticket.is_closed and can_act %}
         <div class="mt-5">
             <form method="post" enctype="multipart/form-data">
                 {% include 'form_template.html' %}

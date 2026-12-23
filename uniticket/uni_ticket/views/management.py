@@ -226,6 +226,11 @@ def ticket_detail(
     ticket_task = Task.objects.filter(ticket=ticket)
     ticket_dependences = ticket.get_dependences()
     ticket_assignments = TicketAssignment.objects.filter(ticket=ticket)
+    # active offices that manage the ticket (not in read-only mode):
+    # at least one to reopen it, two to leave the competence
+    managing_offices = ticket_assignments.filter(
+        office__is_active=True, follow=True, readonly=False
+    ).count()
     ticket_messages = TicketReply.get_unread_messages_count(ticket_ids=[ticket.pk])
     ticket_notes = TicketOperatorNote.objects.filter(
         Q(structure=structure) | Q(visibility=1),
@@ -441,6 +446,7 @@ def ticket_detail(
         "dependences": ticket_dependences,
         "details": ticket_details,
         "form": form,
+        "managing_offices": managing_offices,
         "offices_forms": offices_forms,
         "path_allegati": path_allegati,
         "priority": priority,
@@ -679,33 +685,24 @@ def ticket_dependence_remove(
     to_remove = get_object_or_404(
         Ticket2Ticket, subordinate_ticket=ticket, main_ticket=main_ticket
     )
-    # Se il ticket main che sto eliminando non è assegnato alla struttura corrente
-    if structure not in main_ticket.get_assigned_to_structures():
-        return custom_message(
-            request,
-            _(
-                "La richiesta <b>{}</b> non è stata assegnata"
-                " a questa struttura, pertanto"
-                " non puoi gestirla"
-            ).format(main_ticket),
-            structure_slug=structure.slug,
+    # the dependence belongs to the subordinate ticket, managed by the user:
+    # it can be removed even if the main ticket is not assigned
+    # to the current structure
+    # log action
+    logger.info(
+        "[{}] {} removed dependence to"
+        " ticket {} from ticket {}".format(
+            timezone.localtime(), request.user, ticket, main_ticket
         )
-    else:
-        # log action
-        logger.info(
-            "[{}] {} removed dependence to"
-            " ticket {} from ticket {}".format(
-                timezone.localtime(), request.user, ticket, main_ticket
-            )
-        )
-        to_remove.delete()
-        ticket.update_log(
-            user=request.user,
-            note=_("Rimossa dipendenza dalla richiesta:" " {}").format(main_ticket),
-        )
-        messages.add_message(
-            request, messages.SUCCESS, _("Dipendenza rimossa correttamente")
-        )
+    )
+    to_remove.delete()
+    ticket.update_log(
+        user=request.user,
+        note=_("Rimossa dipendenza dalla richiesta:" " {}").format(main_ticket),
+    )
+    messages.add_message(
+        request, messages.SUCCESS, _("Dipendenza rimossa correttamente")
+    )
     return redirect(
         "uni_ticket:manage_ticket_url_detail",
         structure_slug=structure_slug,

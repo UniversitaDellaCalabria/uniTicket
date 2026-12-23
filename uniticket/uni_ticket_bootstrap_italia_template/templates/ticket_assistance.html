@@ -2,7 +2,11 @@
 {% load static %}
 {% load uni_ticket_tags %}
 
+{% if management %}
+{% ticket_can_be_managed ticket=ticket structure=structure can_manage=request.can_manage as ticket_taken %}
+{% else %}
 {% ticket_has_been_taken ticket=ticket as ticket_taken %}
+{% endif %}
 
 {% if ticket_replies %}
     {% for reply in ticket_replies %}

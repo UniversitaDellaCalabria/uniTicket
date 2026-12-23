@@ -83,7 +83,8 @@
         </a>
     </div>
 
-    {% if ticket.is_closed and not ticket.closed_by and not ticket.is_notification %}
+    {% ticket_can_be_reopened_from_user ticket=ticket user=request.user as can_be_reopened %}
+    {% if can_be_reopened %}
     <button type="button"
         class="btn btn-outline-warning"
         data-bs-toggle="modal"
@@ -127,6 +128,7 @@
     </div>
     {% endif %}
 
+    {% if ticket.input_module.is_active %}
     <a role="button"
        href="{% url 'uni_ticket:user_clone_ticket' ticket_id=ticket.code %}"
        class="btn btn-outline-secondary">
@@ -134,8 +136,9 @@
         <use xlink:href="{% static 'svg/sprites.svg' %}#it-copy"></use>
        </svg> {% trans "Effettua richiesta simile" %}
     </a>
+    {% endif %}
 
-    {% ticket_can_be_edited ticket=ticket ticket_taken=ticket_taken user=request.user as can_be_edited %}
+    {% ticket_can_be_edited ticket=ticket ticket_taken=ticket_taken ticket_assignments=ticket_assignments user=request.user as can_be_edited %}
     {% if ticket_taken %}
         <a role="button" href="{% url 'uni_ticket:ticket_message' ticket_id=ticket.code %}"
            class="btn btn-outline-secondary">
@@ -219,7 +222,7 @@
         
     {% include 'ticket_detail.html' with is_simple_user=request.user %}
 
-    {% if ticket.draft and ticket.is_valid %}
+    {% if ticket.draft and ticket.is_valid and ticket.created_by == request.user %}
     <form method="post" action="{% url 'uni_ticket:ticket_submit_draft' ticket_id=ticket.code %}">
 
         {% if category_conditions and ticket.created_by == request.user %}

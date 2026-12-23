@@ -309,6 +309,36 @@ def visible_tickets_to_user(user,
     return tickets
 
 
+def office_can_be_disabled(office):
+    """
+    Returns True if the office can be disabled.
+
+    The default office can't be disabled, and neither an office that is the
+    only active one following (and not in read-only mode) one of its tickets:
+    those tickets would remain without management.
+
+    Args:
+        office: The office.
+    """
+    if not office:
+        return False
+    if office.is_default:
+        return False
+    model = apps.get_model("uni_ticket", "TicketAssignment")
+    office_tickets = model.objects.filter(
+        office=office,
+        # ticket__is_closed=False,
+        follow=True,
+    ).values_list("ticket", flat=True)
+    for ticket in office_tickets:
+        other_offices_for_ticket = model.objects.filter(
+            office__is_active=True, ticket=ticket, follow=True, readonly=False
+        ).exclude(office=office)
+        if not other_offices_for_ticket.exists():
+            return False
+    return True
+
+
 def office_can_be_deleted(office):
     """
     Returns True if office can be deleted

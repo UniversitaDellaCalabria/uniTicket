@@ -25,7 +25,8 @@ from uni_ticket.models import (CompiledTicket,
                                TicketCategoryCondition,
                                TicketCategoryInputList,
                                TicketCategoryTask,
-                               TicketReply)
+                               TicketReply,
+                               Ticket2Ticket)
 from uni_ticket.settings import (TICKET_COMPILED_BY_USER_NAME,
                                  TICKET_CONDITIONS_FIELD_ID,
                                  TICKET_CREATE_BUTTON_NAME,
@@ -728,6 +729,122 @@ class Test_UserTicketViews(UserViewsMixin, TempMediaRootMixin, BaseTicketEnviron
         self.assertEqual(response.status_code, 200)
         self.assertIn('form', response.context)
 
+    def _protocol_ticket(self, **protocol_data):
+        for k, v in protocol_data.items():
+            setattr(self.ticket, k, v)
+        self.ticket.save()
+
+    def _assert_protocolled_ticket_not_closable(self):
+        close_url = self._ticket_url('user_close_ticket')
+        # no close button in ticket detail
+        response = self.client.get(self._ticket_url('ticket_detail'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, f'href="{close_url}"')
+        # close form and closing are denied
+        self._assert_custom_message(self.client.get(close_url))
+        response = self.client.post(close_url, {'note': 'Closed by owner'})
+        self._assert_custom_message(response)
+        self.ticket.refresh_from_db()
+        self.assertFalse(self.ticket.is_closed)
+
+    # buttons shown in ticket detail
+    def _detail(self, ticket=None):
+        response = self.client.get(self._ticket_url('ticket_detail', ticket))
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def _close_by_owner(self, ticket=None):
+        ticket = ticket or self.ticket
+        ticket.close(user=None, motivazione='Closed by owner')
+
+    def test_reopen_button(self):
+        self._close_by_owner()
+        self.assertContains(self._detail(),
+                            f'action="{self._ticket_url("user_reopen_ticket")}"')
+
+    def test_reopen_button_compiler(self):
+        # the compiler of a shared ticket can't reopen it
+        self._close_by_owner()
+        self._share_ticket_with_user_1()
+        self.structure_1_default_office_operator_login()
+        self.assertNotContains(self._detail(),
+                               f'action="{self._ticket_url("user_reopen_ticket")}"')
+
+    def test_reopen_button_other_open_ticket(self):
+        # category doesn't allow multiple open tickets and ticket_2 is open
+        self._close_by_owner()
+        self.category_1_str_1.user_multiple_open_tickets = False
+        self.category_1_str_1.save()
+        # the button is shown anyway: the view explains why it can't be reopened
+        reopen_url = self._ticket_url("user_reopen_ticket")
+        self.assertContains(self._detail(), f'action="{reopen_url}"')
+        response = self.client.post(reopen_url)
+        self.assertContains(response, 'Non puoi riaprire questa')
+        self.ticket.refresh_from_db()
+        self.assertTrue(self.ticket.is_closed)
+
+    def test_clone_button(self):
+        clone_url = self._ticket_url('user_clone_ticket')
+        self.assertContains(self._detail(), f'href="{clone_url}"')
+        # input module not active anymore
+        self.ticket.input_module.is_active = False
+        self.ticket.input_module.save()
+        self.assertNotContains(self._detail(), f'href="{clone_url}"')
+
+    def test_edit_button(self):
+        edit_url = self._ticket_url('ticket_edit')
+        self.assertContains(self._detail(), f'href="{edit_url}"')
+        # ticket assigned to more offices
+        TicketAssignment.objects.create(ticket=self.ticket,
+                                        office=self.structure_1.get_default_office(),
+                                        assigned_by=self.staff_1)
+        self.assertNotContains(self._detail(), f'href="{edit_url}"')
+
+    def test_task_link(self):
+        public = Task.objects.create(ticket=self.ticket, subject='Public',
+                                     description='Public', code='public-task',
+                                     is_public=True)
+        private = Task.objects.create(ticket=self.ticket, subject='Private',
+                                      description='Private', code='private-task',
+                                      is_public=False)
+        response = self._detail()
+        task_url = lambda task: reverse('uni_ticket:task_detail',
+                                        kwargs={'ticket_id': self.ticket.code,
+                                                'task_id': task.code})
+        self.assertContains(response, f'href="{task_url(public)}"')
+        self.assertNotContains(response, f'href="{task_url(private)}"')
+        self.assertContains(response, 'Private')
+
+    def test_dependence_link(self):
+        # main ticket of another user: no link (the user can't open it)
+        other_ticket = Ticket.objects.create(subject='Other', description='Other',
+                                             input_module=self.ticket.input_module,
+                                             created_by=self.user_1,
+                                             code='other-ticket')
+        Ticket2Ticket.objects.create(subordinate_ticket=self.ticket,
+                                     main_ticket=other_ticket)
+        Ticket2Ticket.objects.create(subordinate_ticket=self.ticket,
+                                     main_ticket=self.ticket_2)
+        response = self._detail()
+        self.assertNotContains(response,
+                               f'href="{self._ticket_url("ticket_detail", other_ticket)}"')
+        self.assertContains(response,
+                            f'href="{self._ticket_url("ticket_detail", self.ticket_2)}"')
+
+    def test_close_ticket_button(self):
+        response = self.client.get(self._ticket_url('ticket_detail'))
+        self.assertContains(response,
+                            f'href="{self._ticket_url("user_close_ticket")}"')
+
+    def test_close_protocolled_ticket(self):
+        self._protocol_ticket(protocol_number='123')
+        self._assert_protocolled_ticket_not_closable()
+
+    def test_close_ticket_with_protocol_nrecord(self):
+        # protocol iter started, number not yet assigned
+        self._protocol_ticket(protocol_nrecord='456')
+        self._assert_protocolled_ticket_not_closable()
+
     def test_close_ticket_loads_ticket_once(self):
         # the ticket loaded by is_the_owner is reused by the view
         with CaptureQueriesContext(connection) as queries:
@@ -962,13 +1079,36 @@ class Test_UserSubmitDraft(UserViewsMixin, TempMediaRootMixin, BaseTicketEnviron
         self.draft.refresh_from_db()
         self.assertTrue(self.draft.is_closed)
 
+    def test_submit_button_hidden_to_compiler(self):
+        # the compiler of a shared draft can't submit it
+        self.category_1_str_1.allowed_users.add(self.staff_1, self.user_1)
+        self.draft.compiled_by = self.staff_1
+        self.draft.created_by = self.user_1
+        self.draft.save()
+        response = self.client.get(self.detail_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, f'name="{TICKET_SUBMIT_DRAFT_BUTTON_NAME}"')
+
+    def test_share_block_hidden_without_other_users(self):
+        # the owner is the only allowed user: nobody to share the draft with
+        self.category_1_str_1.allowed_users.add(self.staff_1)
+        response = self.client.get(self.detail_url)
+        self.assertContains(response, f'name="{TICKET_SUBMIT_DRAFT_BUTTON_NAME}"')
+        self.assertNotContains(response, f'name="{TICKET_SHARE_DRAFT_BUTTON_NAME}"')
+
     def test_close_shared_draft_by_compiler(self):
         self.draft.compiled_by = self.staff_1
         self.draft.created_by = self.user_1
         self.draft.save()
         response = self.client.get(reverse('uni_ticket:user_close_ticket',
-                                           kwargs={'ticket_id': self.draft.code}))
-        self._assert_custom_message(response)
+                                           kwargs={'ticket_id': self.draft.code}),
+                                   follow=True)
+        # the compiler is not the owner: denied with the sharing error
+        self.assertRedirects(response, self.detail_url)
+        self.assertTrue(any(m.level_tag == 'error'
+                            for m in response.context['messages']))
+        self.draft.refresh_from_db()
+        self.assertFalse(self.draft.is_closed)
 
     # SPID/CIE categories
     def test_spid_cie_submit_without_spid_cie(self):

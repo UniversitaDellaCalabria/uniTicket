@@ -277,12 +277,61 @@ class Test_UniTicketTags(ORMFixtureMixin, TestCase):
         )
 
     def test_ticket_can_be_edited(self):
+        assignments = TicketAssignment.objects.filter(ticket=self.ticket)
         t = self.ticket
-        self.assertTrue(tags.ticket_can_be_edited(t, False, self.user))
-        self.assertFalse(tags.ticket_can_be_edited(t, False, self.operator))
-        self.assertFalse(tags.ticket_can_be_edited(t, True, self.user))
+        self.assertTrue(tags.ticket_can_be_edited(t, False, assignments, self.user))
+        self.assertFalse(tags.ticket_can_be_edited(t, False, assignments, self.operator))
+        self.assertFalse(tags.ticket_can_be_edited(t, True, assignments, self.user))
         t.is_closed = True
-        self.assertFalse(tags.ticket_can_be_edited(t, False, self.user))
+        self.assertFalse(tags.ticket_can_be_edited(t, False, assignments, self.user))
+
+    def test_ticket_can_be_edited_multiple_assignments(self):
+        TicketAssignment.objects.create(ticket=self.ticket, office=self.default_office)
+        assignments = TicketAssignment.objects.filter(ticket=self.ticket)
+        self.assertFalse(
+            tags.ticket_can_be_edited(self.ticket, False, assignments, self.user)
+        )
+
+    def test_ticket_can_be_managed(self):
+        t = self.ticket
+        rw = {"follow": True, "readonly": False}
+        ro = {"follow": True, "readonly": True}
+        self.assertFalse(tags.ticket_can_be_managed(t, self.structure, False))
+        self.assertFalse(tags.ticket_can_be_managed(t, self.structure, ro))
+        # not taken yet
+        self.assertFalse(tags.ticket_can_be_managed(t, self.structure, rw))
+        self.assignment.taken_date = timezone.now()
+        self.assignment.save()
+        self.assertTrue(tags.ticket_can_be_managed(t, self.structure, rw))
+        self.assertFalse(tags.ticket_can_be_managed(t, self.structure, ro))
+        # taken only by a read-only office
+        self.assignment.readonly = True
+        self.assignment.save()
+        self.assertFalse(tags.ticket_can_be_managed(t, self.structure, rw))
+
+    def test_ticket_can_be_reopened_from_user(self):
+        t = self.ticket
+        # open ticket
+        self.assertFalse(tags.ticket_can_be_reopened_from_user(t, self.user))
+        t.is_closed = True
+        self.assertTrue(tags.ticket_can_be_reopened_from_user(t, self.user))
+        self.assertFalse(tags.ticket_can_be_reopened_from_user(t, self.operator))
+        # closed by an operator
+        t.closed_by = self.operator
+        self.assertFalse(tags.ticket_can_be_reopened_from_user(t, self.user))
+        t.closed_by = None
+        # notification
+        t.is_notification = True
+        self.assertFalse(tags.ticket_can_be_reopened_from_user(t, self.user))
+        t.is_notification = False
+        # another open ticket of a category that doesn't allow multiple ones:
+        # the button is shown anyway, the view explains the reason
+        t.save(update_fields=["is_closed"])
+        category = t.input_module.ticket_category
+        category.user_multiple_open_tickets = False
+        category.save()
+        self.make_ticket("Other open", t.input_module, self.user)
+        self.assertTrue(tags.ticket_can_be_reopened_from_user(t, self.user))
 
     def test_ticket_can_be_closed_from_user(self):
         t = self.ticket
@@ -293,6 +342,15 @@ class Test_UniTicketTags(ORMFixtureMixin, TestCase):
         t.compiled_by = self.operator
         self.assertTrue(tags.ticket_can_be_closed_from_user(t, self.user))
         t.is_closed = True
+        self.assertFalse(tags.ticket_can_be_closed_from_user(t, self.user))
+
+    def test_protocolled_ticket_can_not_be_closed_from_user(self):
+        t = self.ticket
+        t.protocol_number = '123'
+        self.assertFalse(tags.ticket_can_be_closed_from_user(t, self.user))
+        # protocol iter started, number not yet assigned
+        t.protocol_number = ''
+        t.protocol_nrecord = '456'
         self.assertFalse(tags.ticket_can_be_closed_from_user(t, self.user))
 
 

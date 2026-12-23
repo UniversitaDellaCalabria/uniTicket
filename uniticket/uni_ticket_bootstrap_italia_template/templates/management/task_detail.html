@@ -2,8 +2,10 @@
 
 {% load i18n %}
 {% load static %}
+{% load uni_ticket_tags %}
 
 {% block top_buttons %}
+{% ticket_can_be_managed ticket=task.ticket structure=structure can_manage=request.can_manage as can_act %}
 <a role="button" class="btn btn-outline-secondary"
    href="{% url 'uni_ticket:manage_ticket_url_detail' structure_slug=structure.slug ticket_id=task.ticket.code %}">
     <svg class="icon icon-xs">
@@ -11,7 +13,7 @@
     </svg> {% trans "Torna alla richiesta" %}
 </a>
 
-{% if task.is_closed and not task.ticket.is_closed %}
+{% if task.is_closed and not task.ticket.is_closed and can_act %}
 <button type="button"
     class="btn btn-outline-warning"
     data-bs-toggle="modal"
@@ -49,7 +51,7 @@
         </div>
     </div>
 </div>
-{% elif not task.is_closed and not task.ticket.is_closed %}
+{% elif not task.is_closed and not task.ticket.is_closed and can_act %}
 <a role="button" class="btn btn-outline-secondary"
    href="{% url 'uni_ticket:edit_task' structure_slug=structure.slug ticket_id=task.ticket.code task_id=task.code%}">
     <svg class="icon icon-xs">
@@ -82,7 +84,7 @@
     {% endblock task_options %}
 
     {% block task_management_buttons %}
-        {% if not task.is_closed %}
+        {% if not task.is_closed and not request.can_manage.readonly %}
         <div class="modal fade"
                  tabindex="-1"
                  role="dialog"

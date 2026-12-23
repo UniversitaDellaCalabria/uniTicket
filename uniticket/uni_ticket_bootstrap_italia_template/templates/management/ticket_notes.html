@@ -15,6 +15,7 @@
 {% endblock top_buttons %}
 
 {% block clean_content %}
+{% ticket_can_be_managed ticket=ticket structure=structure can_manage=request.can_manage as can_act %}
 {% if ticket_notes %}
     {% for note in ticket_notes %}
     <div class="row" class="ticket_notes">
@@ -40,7 +41,7 @@
                         </span>
                     </div>
                     <p class="it-card-text">{{ note.text | markdown | safe }}</p>
-                    {% if note.owner == request.user %}
+                    {% if note.owner == request.user and can_act %}
                     <div class="pull-end">
                         <a title="{% trans 'Modifica' %}" role="button" class="btn btn-outline-info btn-xs" href="{% url 'uni_ticket:manage_ticket_note_url' structure_slug=structure.slug ticket_id=ticket.code note_id=note.pk %}">
                             <svg class="icon icon-info icon-xs">
@@ -96,6 +97,7 @@
     </div>
 {% endif %}
 
+{% if can_act %}
 <div class="row">
     <div class="col">
        <article class="it-card rounded shadow">
@@ -116,6 +118,7 @@
         </article>
     </div>
 </div>
+{% endif %}
 {% endblock clean_content %}
 
 {% block extra_scripts %}

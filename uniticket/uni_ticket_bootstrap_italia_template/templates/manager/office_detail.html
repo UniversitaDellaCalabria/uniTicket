@@ -29,7 +29,7 @@
         <use xlink:href="{% static 'svg/sprites.svg' %}#it-pencil"></use>
     </svg> {% trans "Modifica" %}
 </a>
-{% if office.is_active and not office.is_default %}
+{% if office.is_active and not disable_problem %}
 <button type="button"
         class="btn btn-outline-secondary"
         data-bs-toggle="modal"
@@ -48,7 +48,7 @@
         </svg> {% trans "Attiva" %}
 </button>
 {% endif %}
-{% if not office.is_default %}
+{% if not delete_problem %}
 <button type="button"
         class="btn btn-outline-danger"
         data-bs-toggle="modal"
@@ -61,6 +61,12 @@
 {% endblock top_buttons %}
 
 {% block page_content %}
+{% if disable_problem or delete_problem %}
+<div class="alert alert-warning" role="alert">
+    {% if disable_problem %}<p class="mb-0">{{ disable_problem }}</p>{% endif %}
+    {% if delete_problem %}<p class="mb-0">{{ delete_problem }}</p>{% endif %}
+</div>
+{% endif %}
 <div class="table-responsive">
     <table class="table table-striped table-hover">
         <tbody>

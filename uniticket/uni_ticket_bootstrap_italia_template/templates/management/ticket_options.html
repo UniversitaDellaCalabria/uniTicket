@@ -2,9 +2,11 @@
 
 {% load i18n %}
 {% load static %}
+{% load uni_ticket_tags %}
 
 
 {% block ticket_task %}
+{% ticket_can_be_managed ticket=ticket structure=structure can_manage=request.can_manage as can_act %}
 <div class="it-list-wrapper">
     <ul class="it-list">
         {% for task in ticket_task %}
@@ -15,7 +17,7 @@
             <br>
             {{ task.get_status|safe }}
             <div>
-                {% if not ticket.is_closed %}
+                {% if not ticket.is_closed and can_act %}
                 <button type="button"
                     class="mx-1 btn btn-outline-danger btn-xs float-end"
                     data-bs-toggle="modal"
@@ -31,6 +33,7 @@
                 </button>
                 {% endif %}
 
+                {% if not ticket.is_closed and can_act %}
                 {% if task.is_closed %}
                 <button type="button"
                     class="mx-1 btn btn-outline-warning btn-xs float-end"
@@ -45,6 +48,7 @@
                     {% trans "Chiudi attività" %}
                 </a>
                 {% endif %}
+                {% endif %}
 
                 <a role="button"
                    class="mx-1 btn btn-outline-secondary btn-xs float-end"
@@ -53,7 +57,7 @@
                 </a>
             </div>
 
-            {% if not ticket.is_closed %}
+            {% if not ticket.is_closed and can_act %}
             <div class="modal fade"
                  tabindex="-1"
                  role="dialog"
@@ -90,7 +94,7 @@
             </div>
             {% endif %}
 
-            {% if task.is_closed %}
+            {% if task.is_closed and not ticket.is_closed and can_act %}
             <div class="modal fade" tabindex="-1" role="dialog" id="reopenTask{{ forloop.counter0 }}">
                 <div class="modal-dialog modal-dialog-centered" role="document">
                     <div class="modal-content">
@@ -126,6 +130,7 @@
         {% endfor %}
     </ul>
 </div>
+{% if not ticket.is_closed and can_act %}
 <div class="d-grid gap-2">
     <a class="btn btn-outline-success mt-4"
        href="{% url 'uni_ticket:add_ticket_task_url' structure_slug=structure.slug ticket_id=ticket.code %}">
@@ -134,9 +139,11 @@
         </svg> {% trans "Aggiungi nuova attività" %}
     </a>
 </div>
+{% endif %}
 {% endblock ticket_task %}
 
 {% block ticket_dependences %}
+{% ticket_can_be_managed ticket=ticket structure=structure can_manage=request.can_manage as can_act %}
 <div class="it-list-wrapper">
     <ul class="it-list">
         {% for dependence in dependences %}
@@ -159,7 +166,7 @@
             <i>{{ dependence.note }}</i>
             {% endif %}
 
-            {% if not ticket.is_closed %}
+            {% if not ticket.is_closed and can_act %}
             <button type="button"
                 class="mx-1 btn btn-outline-danger btn-xs float-end"
                 data-bs-toggle="modal"
@@ -210,6 +217,7 @@
         {% endfor %}
     </ul>
 </div>
+{% if not ticket.is_closed and can_act %}
 <div class="d-grid gap-2">
     <a class="btn btn-outline-success mt-4"
        href="{% url 'uni_ticket:add_ticket_dependence_url' structure_slug=structure.slug ticket_id=ticket.code %}">
@@ -218,4 +226,5 @@
         </svg> {% trans "Aggiungi nuova dipendenza" %}
     </a>
 </div>
+{% endif %}
 {% endblock ticket_dependences %}

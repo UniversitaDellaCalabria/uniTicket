@@ -275,7 +275,8 @@ class TicketAPIClose(TicketAPIBaseView):
             Http404: If the ticket doesn't exist or the user isn't its
                 creator or compiler (like the is_the_owner decorator).
             PermissionDenied: If the ticket can't be closed by the user
-                (already closed, draft not owned, compiled only).
+                (already closed, draft not owned, compiled only,
+                protocolled).
         """
         ticket = get_object_or_404(
             Ticket,

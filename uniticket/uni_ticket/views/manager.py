@@ -24,6 +24,7 @@ from uni_ticket.utils import (
     custom_message,
     download_field_file,
     office_can_be_deleted,
+    office_can_be_disabled,
     user_is_manager,
     uuid_code,
 )
@@ -36,6 +37,45 @@ if PROTOCOL_ENABLED:
 
 
 logger = logging.getLogger(__name__)
+
+
+def _office_disable_problem(office):
+    """
+    Returns the reason why the office can't be disabled, or None
+    """
+    if office.is_default:
+        return _("Impossibile disattivare questo ufficio")
+    if not office_can_be_disabled(office):
+        return _(
+            "Impossibile disattivare questo ufficio."
+            " Alcuni ticket potrebbero rimanere privi di gestione"
+        )
+    return None
+
+
+def _office_delete_problem(office):
+    """
+    Returns the reason why the office can't be deleted, or None
+    """
+    if office_can_be_deleted(office):
+        return None
+    return _(
+        "Impossibile eliminare l'ufficio {}."
+        " Ci sono ticket assegnati"
+        " o è l'ufficio predefinito della struttura."
+    ).format(office)
+
+
+def _category_delete_problem(category):
+    """
+    Returns the reason why the category can't be deleted, or None
+    """
+    if category.can_be_deleted():
+        return None
+    return _(
+        "Impossibile eliminare la tipologia di richiesta {}."
+        " Ci sono ticket assegnati."
+    ).format(category)
 
 
 @login_required
@@ -311,6 +351,8 @@ def office_detail(request, structure_slug, office_slug):
         .select_related("employee")
     )
     d = {
+        "delete_problem": _office_delete_problem(office),
+        "disable_problem": _office_disable_problem(office) if office.is_active else None,
         "category_form": category_form,
         "employees": employees,
         "office": office,
@@ -494,6 +536,12 @@ def office_add_operator(request, structure_slug, office_slug):
     all_users = (
         get_user_model()
         .objects.filter(q_filter, is_active=True)
+        # users already assigned to the office can't be added again
+        .exclude(
+            pk__in=OrganizationalStructureOfficeEmployee.objects.filter(
+                office=office
+            ).values("employee")
+        )
         .values(
             "pk",
             "taxpayer_id",
@@ -651,34 +699,9 @@ def office_disable(request, structure_slug, office_slug):
         organizational_structure=structure,
         slug=office_slug,
     )
-    one_tickets_for_this_office = False
-    office_tickets = TicketAssignment.objects.filter(
-        office=office,
-        # ticket__is_closed=False,
-        follow=True,
-    )
-    one_tickets_for_this_office = False
-    for ot in office_tickets:
-        other_offices_for_ticket = TicketAssignment.objects.filter(
-            office__is_active=True, ticket=ot.ticket, follow=True, readonly=False
-        ).exclude(office=office)
-        if not other_offices_for_ticket:
-            one_tickets_for_this_office = True
-            break
-
-    if office.is_default:
-        messages.add_message(
-            request, messages.ERROR, _("Impossibile disattivare questo ufficio")
-        )
-    elif one_tickets_for_this_office:
-        messages.add_message(
-            request,
-            messages.ERROR,
-            _(
-                "Impossibile disattivare questo ufficio."
-                " Alcuni ticket potrebbero rimanere privi di gestione"
-            ),
-        )
+    disable_problem = _office_disable_problem(office)
+    if disable_problem:
+        messages.add_message(request, messages.ERROR, disable_problem)
     elif office.is_active:
         assigned_categories = TicketCategory.objects.filter(
             organizational_office=office
@@ -815,15 +838,7 @@ def office_delete(request, structure_slug, office_slug):
 
         office.delete()
         return redirect("uni_ticket:manager_dashboard", structure_slug=structure_slug)
-    messages.add_message(
-        request,
-        messages.ERROR,
-        _(
-            "Impossibile eliminare l'ufficio {}."
-            " Ci sono ticket assegnati"
-            " o è l'ufficio predefinito della struttura."
-        ).format(office),
-    )
+    messages.add_message(request, messages.ERROR, _office_delete_problem(office))
     return redirect(
         "uni_ticket:manager_office_detail",
         structure_slug=structure_slug,
@@ -902,8 +917,12 @@ def category_detail(request, structure_slug, category_slug):
     category_urls = (slug_url, pk_url)
 
     d = {
+        "activation_problem": (
+            None if category.is_active else category.something_stops_activation()
+        ),
         "category": category,
         "category_urls": category_urls,
+        "delete_problem": _category_delete_problem(category),
         "form": form,
         "structure": structure,
         "sub_title": sub_title,
@@ -952,6 +971,8 @@ def category_add_ticket_user(request, structure_slug, category_slug):
     all_users = (
         get_user_model()
         .objects.filter(q_filter, is_active=True)
+        # users already allowed can't be added again
+        .exclude(pk__in=category.allowed_users.values("pk"))
         .values(
             "pk",
             "taxpayer_id",
@@ -1036,10 +1057,15 @@ def category_add_ticket_users_list(request, structure_slug, category_slug):
     template = "manager/category_add_ticket_users_list.html"
     key = request.GET.get("search", "")
     q_filter = Q(name__icontains=key) if key else Q()
-    all_lists = OrganizationalStructureAllowedUsersList.objects.filter(
-        q_filter,
-        organizational_structure=structure,
-    ).values("pk", "name", "description")
+    all_lists = (
+        OrganizationalStructureAllowedUsersList.objects.filter(
+            q_filter,
+            organizational_structure=structure,
+        )
+        # lists already selected can't be added again
+        .exclude(pk__in=category.allowed_users_lists.values("pk"))
+        .values("pk", "name", "description")
+    )
     paginator = Paginator(all_lists, 20)
     page = request.GET.get("page")
     lists = paginator.get_page(page)
@@ -1648,14 +1674,7 @@ def category_delete(request, structure_slug, category_slug):
 
         category.delete()
         return redirect("uni_ticket:manager_dashboard", structure_slug=structure_slug)
-    messages.add_message(
-        request,
-        messages.ERROR,
-        _(
-            "Impossibile eliminare la tipologia di richiesta {}."
-            " Ci sono ticket assegnati."
-        ).format(category),
-    )
+    messages.add_message(request, messages.ERROR, _category_delete_problem(category))
     return redirect(
         "uni_ticket:manager_category_detail",
         structure_slug=structure_slug,
@@ -3334,6 +3353,12 @@ def manager_settings_add_manager(request, structure_slug):
     all_users = (
         get_user_model()
         .objects.filter(q_filter, is_active=True)
+        # structure managers can't be added again
+        .exclude(
+            pk__in=UserManageOrganizationalStructure.objects.filter(
+                organizational_structure=structure
+            ).values("user")
+        )
         .values(
             "pk",
             "taxpayer_id",
@@ -4039,6 +4064,8 @@ def structure_users_list_add_user(request, structure_slug, list_id):
     all_users = (
         get_user_model()
         .objects.filter(q_filter, is_active=True)
+        # users already in the list can't be added again
+        .exclude(pk__in=users_list.allowed_users.values("pk"))
         .values(
             "pk",
             "taxpayer_id",

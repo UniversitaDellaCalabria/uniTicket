@@ -50,12 +50,14 @@
                             il pulsante Rimuovi allegato viene mostrato
                             -->
                             <td class="collapsing">
+                                {% if task.created_by == request.user %}
                                 <button type="button"
                                         class="mx-1 btn btn-outline-danger btn-xs float-end"
                                         data-bs-toggle="modal"
                                         data-bs-target="#delete_allegato_{{ k }}">
                                     {% trans 'Elimina allegato' %}
                                 </button>
+                                {% endif %}
                                 <a download
                                    href="{% url 'uni_ticket:download_task_attachment' ticket_id=task.ticket.code task_id=task.code %}"
                                    role="button"
@@ -70,6 +72,7 @@
             </table>
         </div>
 
+        {% if task.created_by == request.user %}
         {% for k,v in allegati.items %}
         <div class="modal fade" tabindex="-1" role="dialog" id="delete_allegato_{{ k }}">
             <div class="modal-dialog modal-dialog-centered" role="document">
@@ -103,6 +106,7 @@
             </div>
         </div>
         {% endfor %}
+        {% endif %}
     </div>
     {% endif %}
 {% endblock allegati %}

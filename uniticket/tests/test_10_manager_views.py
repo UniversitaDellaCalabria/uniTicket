@@ -149,6 +149,32 @@ class Test_ManagerOfficeViews(ManagerViewsMixin, BaseCategoryOfficeEnvironment):
         self.assertIn(self.user_1.pk, pks)
         self.assertNotIn(self.staff_1.pk, pks)
 
+    def test_office_add_operator_hides_assigned_operators(self):
+        # operators already assigned to the office can't be added again
+        response = self.client.get(self.url('manager_add_office_operator',
+                                            office_slug=self.default_office.slug))
+        pks = [u['pk'] for u in response.context['users']]
+        self.assertNotIn(self.user_1.pk, pks)
+        self.assertNotIn(self.staff_1.pk, pks)
+
+    def test_office_detail_buttons(self):
+        # office without tickets: it can be disabled and deleted
+        response = self.client.get(self.url('manager_office_detail',
+                                            office_slug=self.office_1_str_1.slug))
+        self.assertIsNone(response.context['disable_problem'])
+        self.assertIsNone(response.context['delete_problem'])
+        self.assertContains(response, 'data-bs-target="#disableOffice"')
+        self.assertContains(response, 'data-bs-target="#deleteOffice"')
+        self.assertNotContains(response, 'alert-warning')
+        # default office: no disable and delete buttons
+        response = self.client.get(self.url('manager_office_detail',
+                                            office_slug=self.default_office.slug))
+        self.assertNotContains(response, 'data-bs-target="#disableOffice"')
+        self.assertNotContains(response, 'data-bs-target="#deleteOffice"')
+        # the reasons are shown instead
+        self.assertContains(response, 'Impossibile disattivare questo ufficio')
+        self.assertContains(response, 'ufficio predefinito della struttura')
+
     def test_office_add_operator_invalid_form(self):
         response = self.client.post(self.url('manager_add_office_operator',
                                              office_slug=self.office_1_str_1.slug),
@@ -255,6 +281,45 @@ class Test_ManagerCategoryViews(ManagerViewsMixin, BaseCategoryOfficeEnvironment
         # remove user again
         response = self.client.get(remove_url, follow=True)
         self.assertMessage(response, "non è tra quelli abilitati")
+
+    def test_category_add_ticket_user_hides_allowed_users(self):
+        self.category_1_str_1.allowed_users.add(self.user_2)
+        response = self.client.get(self.cat_url('manager_category_add_ticket_user'))
+        pks = [u['pk'] for u in response.context['users']]
+        self.assertNotIn(self.user_2.pk, pks)
+        self.assertIn(self.user_1.pk, pks)
+
+    def test_category_add_ticket_users_list_hides_selected_lists(self):
+        selected = OrganizationalStructureAllowedUsersList.objects.create(
+            organizational_structure=self.structure_1, name='Selected')
+        other = OrganizationalStructureAllowedUsersList.objects.create(
+            organizational_structure=self.structure_1, name='Other')
+        self.category_1_str_1.allowed_users_lists.add(selected)
+        response = self.client.get(
+            self.cat_url('manager_category_add_ticket_users_list'))
+        self.assertEqual([i['pk'] for i in response.context['lists']],
+                         [other.pk])
+
+    def test_category_detail_buttons(self):
+        # active category without tickets: it can be deleted
+        response = self.client.get(self.cat_url('manager_category_detail'))
+        self.assertContains(response, 'data-bs-target="#deleteCategory"')
+        self.assertContains(response, 'data-bs-target="#disableCategory"')
+        self.assertNotContains(response, 'alert-warning')
+        # disabled category that can be enabled
+        self.disable_category(self.structure_1.slug, self.category_1_str_1)
+        response = self.client.get(self.cat_url('manager_category_detail'))
+        self.assertContains(response, 'data-bs-target="#enableCategory"')
+        self.assertNotContains(response, 'alert-warning')
+
+    def test_category_detail_activation_blocked(self):
+        self.disable_category(self.structure_1.slug, self.category_1_str_1)
+        TicketCategoryModule.objects.filter(
+            ticket_category=self.category_1_str_1).update(is_active=False)
+        response = self.client.get(self.cat_url('manager_category_detail'))
+        # no enable button, the reason is shown instead
+        self.assertNotContains(response, 'data-bs-target="#enableCategory"')
+        self.assertContains(response, 'attivare un modulo di input')
 
     def test_category_add_ticket_users_list(self):
         users_list = OrganizationalStructureAllowedUsersList.objects.create(
@@ -752,6 +817,12 @@ class Test_ManagerSettingsViews(ManagerViewsMixin, BaseCategoryOfficeEnvironment
         response = self.client.post(url, {'user': self.user_1.pk}, follow=True)
         self.assertIn('Manager già assegnato', str(response.context['avviso']))
 
+        # structure managers are not listed anymore
+        response = self.client.get(url)
+        pks = [u['pk'] for u in response.context['users']]
+        self.assertNotIn(self.user_1.pk, pks)
+        self.assertNotIn(self.staff_1.pk, pks)
+
     def test_add_manager_not_in_default_office(self):
         user = self.create_user(name='User 3')
         response = self.client.post(self.url('manager_user_settings_add_manager'),
@@ -840,6 +911,10 @@ class Test_ManagerSettingsViews(ManagerViewsMixin, BaseCategoryOfficeEnvironment
         response = self.client.post(add_url, {'user': self.user_2.pk}, follow=True)
         self.assertIn('Utente già selezionato', str(response.context['avviso']))
 
+        # users already in the list are not listed anymore
+        response = self.client.get(add_url, {'search': 'User 2'})
+        self.assertEqual(list(response.context['users']), [])
+
         # remove user
         remove_url = self.url('manager_structure_users_list_remove',
                               list_id=users_list.pk,
@@ -877,6 +952,23 @@ class Test_ManagerViewsWithTickets(ManagerViewsMixin, BaseTicketEnvironment):
         self.assertMessage(response, 'Alcuni ticket potrebbero rimanere privi')
         self.office_1_str_1.refresh_from_db()
         self.assertTrue(self.office_1_str_1.is_active)
+
+    def test_office_detail_with_tickets(self):
+        # an office with tickets can't be disabled nor deleted: no buttons
+        response = self.client.get(self.url('manager_office_detail',
+                                            office_slug=self.office_1_str_1.slug))
+        self.assertNotContains(response, 'data-bs-target="#disableOffice"')
+        self.assertNotContains(response, 'data-bs-target="#deleteOffice"')
+        # the reasons are shown instead
+        self.assertContains(response, 'Alcuni ticket potrebbero rimanere privi')
+        self.assertContains(response, 'Ci sono ticket assegnati')
+
+    def test_category_detail_with_tickets(self):
+        # a category with tickets can't be deleted: no button
+        response = self.client.get(self.cat_url('manager_category_detail'))
+        self.assertNotContains(response, 'data-bs-target="#deleteCategory"')
+        # the reason is shown instead
+        self.assertContains(response, 'Ci sono ticket assegnati')
 
     def test_office_delete_with_tickets(self):
         response = self.client.get(self.url('manager_delete_office',
